@@ -1,33 +1,94 @@
 use axum::{
-    routing::get,
-    Json,
-    Router,
+    http::{header, HeaderValue, Method},
+    routing::{get, post},
+    Json, Router,
 };
 use serde::Serialize;
+use serde_json::Value;
+use tower_http::cors::CorsLayer;
 
 #[derive(Serialize)]
-struct ApiResponse {
-    message: String,
+struct HealthResponse {
     status: String,
+    message: String,
+    timestamp: u64,
 }
 
-async fn health_check() -> Json<ApiResponse> {
-    Json(ApiResponse {
+#[derive(Serialize)]
+struct EchoResponse {
+    received: Value,
+    method: String,
+}
+
+fn now_ts() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+async fn health_check() -> Json<HealthResponse> {
+    Json(HealthResponse {
         message: "Backend is running!".to_string(),
         status: "ok".to_string(),
+        timestamp: now_ts(),
+    })
+}
+
+async fn ping() -> Json<HealthResponse> {
+    Json(HealthResponse {
+        message: "pong".to_string(),
+        status: "ok".to_string(),
+        timestamp: now_ts(),
+    })
+}
+
+async fn echo(Json(payload): Json<Value>) -> Json<EchoResponse> {
+    // Echo возвращает полученный JSON и метод, чтобы фронт мог убедиться,
+    // что тело дошло в целости.
+    Json(EchoResponse {
+        received: payload,
+        method: "POST".to_string(),
     })
 }
 
 #[tokio::main]
 async fn main() {
-    let app = Router::new()
-        .route("/", get(health_check));
+    // Разрешённые origin'ы вынесены в env: удобно менять при деплое.
+    // Пример: ALLOWED_ORIGINS=http://localhost:3000,https://myapp.com
+    let allowed_origins: Vec<HeaderValue> = std::env::var("ALLOWED_ORIGINS")
+        .unwrap_or_else(|_| {
+            "http://localhost,http://localhost:5173,http://localhost:3000".to_string()
+        })
+        .split(',')
+        .filter_map(|s| s.trim().parse::<HeaderValue>().ok())
+        .collect();
+
+    let cors = CorsLayer::new()
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION, header::ACCEPT])
+        .allow_origin(allowed_origins);
+
+    let api = Router::new()
+        .route("/", get(health_check))
+        .route("/health", get(health_check))
+        .route("/ping", get(ping))
+        .route("/echo", post(echo));
+
+    let app = Router::new().nest("/api/v1", api).layer(cors);
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8000")
         .await
         .expect("Failed to bind address");
 
-    println!("Backend running on port 8000");
+    println!("Backend running on http://0.0.0.0:8000/api/v1/");
 
     axum::serve(listener, app)
         .await
