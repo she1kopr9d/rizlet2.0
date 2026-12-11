@@ -95,32 +95,37 @@
 //         .expect("Failed to start server");
 // }
 
+mod cache;
 mod configs;
-mod state;
-mod models;
 mod email;
+mod models;
+mod state;
 
-use models::user::User;
 use std::sync::Arc;
+use std::time::Duration;
+
 use configs::app::AppConfig;
 use configs::database::DatabaseConfig;
 use configs::email::EmailConfig;
 use state::AppState;
+
+use cache::{Cache, InMemoryCache};
+
 use sqlx::mysql::MySqlPoolOptions;
+use tracing::{info, warn};
 use tracing_subscriber::{fmt, EnvFilter};
-use tracing::{info, debug, instrument};
-use crate::email::ConfirmationEmail;
+
 use crate::email::TwoFactorEmail;
 
 
-fn init_config() -> Result<AppConfig, Box<dyn std::error::Error>> {
+fn init_config() -> Result<AppConfig, Box<dyn std::error::Error + Send + Sync>> {
     dotenvy::dotenv().ok();
     let database: DatabaseConfig = envy::prefixed("DB_").from_env()?;
     let email: EmailConfig = envy::prefixed("SMTP_").from_env()?;
     Ok(AppConfig { database, email })
 }
 
-async fn init() -> Result<AppState, Box<dyn std::error::Error>> {
+async fn init() -> Result<AppState, Box<dyn std::error::Error + Send + Sync>> {
     let config = init_config()?;
     info!("<DI:config> started");
 
@@ -133,17 +138,30 @@ async fn init() -> Result<AppState, Box<dyn std::error::Error>> {
     let mailer = crate::email::Mailer::new(&config.email)?;
     info!("<DI:mailer> started");
 
+    let memory = Arc::new(InMemoryCache::new());
+    let cache: Arc<dyn Cache> = memory.clone();
+    let cleanup_memory = memory.clone();
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_secs(60));
+        loop {
+            tick.tick().await;
+            cleanup_memory.cleanup();
+        }
+    });
+    info!("<DI:cache> started");
+
     let state = AppState {
         config: Arc::new(config),
         db: db,
         mailer: mailer,
+        cache: cache,
     };
 
     Ok(state)
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env()
@@ -173,16 +191,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // .await
     // .map_err(|e| e.to_string())?;
 
-    state.mailer.send(&TwoFactorEmail {
-        to: "arseniy.konoplev@gmail.com",
-        username: "Тестовый пользователь",
-        code: "ABCDEF",
-        expires_in_minutes: 10,
-    })
-    .await
-    .map_err(|e| e.to_string())?;
+    // state.mailer.send(&TwoFactorEmail {
+    //     to: "arseniy.konoplev@gmail.com",
+    //     username: "Тестовый пользователь",
+    //     code: "ABCDEF",
+    //     expires_in_minutes: 10,
+    // })
+    // .await
+    // .map_err(|e| e.to_string())?;
 
-    info!("Письмо было отправленно");
+    // let key = "demo:hello";
+    // state
+    //     .cache
+    //     .set(key, "world", Duration::from_secs(60))
+    //     .await?;
+
+    // if let Some(value) = state.cache.get(key).await? {
+    //     info!(key, value, "Прочитали из кэша");
+    // }
+
+    // let exists = state.cache.exists(key).await?;
+    // info!(key, exists, "Ключ существует?");
+
+    // state.cache.delete(key).await?;
+    // info!(key, "Ключ удалён");
 
     Ok(())
 }

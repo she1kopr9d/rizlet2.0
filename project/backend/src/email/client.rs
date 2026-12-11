@@ -15,7 +15,7 @@ pub struct Mailer {
 }
 
 impl Mailer {
-    pub fn new(config: &EmailConfig) -> Result<Self, Box<dyn Error>> {
+    pub fn new(config: &EmailConfig) -> Result<Self, Box<dyn Error + Send + Sync>> {
         let creds = Credentials::new(
             config.username.clone(),
             config.password.clone(),
