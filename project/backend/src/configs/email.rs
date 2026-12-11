@@ -6,4 +6,5 @@ pub struct EmailConfig {
     pub port: u16,
     pub username: String,
     pub password: String,
+    pub from: String,
 }

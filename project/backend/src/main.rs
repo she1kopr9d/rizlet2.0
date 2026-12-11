@@ -98,6 +98,7 @@
 mod configs;
 mod state;
 mod models;
+mod email;
 
 use models::user::User;
 use std::sync::Arc;
@@ -108,6 +109,8 @@ use state::AppState;
 use sqlx::mysql::MySqlPoolOptions;
 use tracing_subscriber::{fmt, EnvFilter};
 use tracing::{info, debug, instrument};
+use crate::email::ConfirmationEmail;
+use crate::email::TwoFactorEmail;
 
 
 fn init_config() -> Result<AppConfig, Box<dyn std::error::Error>> {
@@ -119,17 +122,21 @@ fn init_config() -> Result<AppConfig, Box<dyn std::error::Error>> {
 
 async fn init() -> Result<AppState, Box<dyn std::error::Error>> {
     let config = init_config()?;
-    info!("read config: ok");
+    info!("<DI:config> started");
 
     let db = MySqlPoolOptions::new()
         .max_connections(5)
         .connect_with(config.database.connect_options())
         .await?;
-    info!("connect database: ok");
+    info!("<DI:db> started");
+
+    let mailer = crate::email::Mailer::new(&config.email)?;
+    info!("<DI:mailer> started");
 
     let state = AppState {
         config: Arc::new(config),
         db: db,
+        mailer: mailer,
     };
 
     Ok(state)
@@ -146,17 +153,36 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let state = init().await?;
 
-    let users: Vec<User> = sqlx::query_as::<_, User>(
-        "SELECT id, username, password_hash, email, created_at FROM users"
-    )
-    .fetch_all(&state.db)
-    .await?;
+    // let users: Vec<User> = sqlx::query_as::<_, User>(
+    //     "SELECT id, username, password_hash, email, created_at FROM users"
+    // )
+    // .fetch_all(&state.db)
+    // .await?;
 
-    info!(count = users.len(), "Пользователей в базе");
+    // info!(count = users.len(), "Пользователей в базе");
 
-    for user in users {
-        info!(id = user.id, username = %user.username, "Найден пользователь");
-    }
+    // for user in users {
+    //     info!(id = user.id, username = %user.username, "Найден пользователь");
+    // }
+
+    // state.mailer.send(&ConfirmationEmail {
+    //     to: "arseniy.konoplev@gmail.com",
+    //     username: "Тестовый пользователь",
+    //     confirmation_url: "https://example.com/confirm?token=abc123",
+    // })
+    // .await
+    // .map_err(|e| e.to_string())?;
+
+    state.mailer.send(&TwoFactorEmail {
+        to: "arseniy.konoplev@gmail.com",
+        username: "Тестовый пользователь",
+        code: "ABCDEF",
+        expires_in_minutes: 10,
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+
+    info!("Письмо было отправленно");
 
     Ok(())
 }
