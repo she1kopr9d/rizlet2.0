@@ -103,6 +103,9 @@ use configs::app::AppConfig;
 use configs::database::DatabaseConfig;
 use configs::email::EmailConfig;
 use state::AppState;
+use sqlx::mysql::MySqlPoolOptions;
+use tracing_subscriber::{fmt, EnvFilter};
+use tracing::{info, debug, instrument};
 
 fn init_config() -> Result<AppConfig, Box<dyn std::error::Error>> {
     dotenvy::dotenv().ok();
@@ -111,18 +114,34 @@ fn init_config() -> Result<AppConfig, Box<dyn std::error::Error>> {
     Ok(AppConfig { database, email })
 }
 
-fn init() -> Result<AppState, Box<dyn std::error::Error>> {
+async fn init() -> Result<AppState, Box<dyn std::error::Error>> {
     let config = init_config()?;
+    info!("read config: ok");
+
+    let db = MySqlPoolOptions::new()
+        .max_connections(5)
+        .connect_with(config.database.connect_options())
+        .await?;
+    info!("connect database: ok");
+
     let state = AppState {
         config: Arc::new(config),
+        db: db,
     };
+
     Ok(state)
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let state = init()?;
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    fmt()
+        .with_env_filter(
+            EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| EnvFilter::new("info")),
+        )
+        .init();
 
-    println!("{:#?}", state.config);
+    let state = init().await?;
 
     Ok(())
 }
