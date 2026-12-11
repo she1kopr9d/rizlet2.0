@@ -97,7 +97,9 @@
 
 mod configs;
 mod state;
+mod models;
 
+use models::user::User;
 use std::sync::Arc;
 use configs::app::AppConfig;
 use configs::database::DatabaseConfig;
@@ -106,6 +108,7 @@ use state::AppState;
 use sqlx::mysql::MySqlPoolOptions;
 use tracing_subscriber::{fmt, EnvFilter};
 use tracing::{info, debug, instrument};
+
 
 fn init_config() -> Result<AppConfig, Box<dyn std::error::Error>> {
     dotenvy::dotenv().ok();
@@ -142,6 +145,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .init();
 
     let state = init().await?;
+
+    let users: Vec<User> = sqlx::query_as::<_, User>(
+        "SELECT id, username, password_hash, email, created_at FROM users"
+    )
+    .fetch_all(&state.db)
+    .await?;
+
+    info!(count = users.len(), "Пользователей в базе");
+
+    for user in users {
+        info!(id = user.id, username = %user.username, "Найден пользователь");
+    }
 
     Ok(())
 }
