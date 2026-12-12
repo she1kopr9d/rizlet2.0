@@ -1,0 +1,20 @@
+pub mod dto;
+pub mod handlers;
+
+use axum::{
+    routing::{get, post},
+    Router,
+};
+use crate::state::AppState;
+
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/register", post(handlers::register))
+        .route("/verify-email", get(handlers::verify_email))
+        .route("/resend-verification", post(handlers::resend_verification))
+        .route("/login", post(handlers::login))
+        .route("/verify-2fa", post(handlers::verify_2fa))
+        .route("/refresh", post(handlers::refresh))
+        .route("/logout", post(handlers::logout))
+        .route("/me", get(handlers::me))
+}
