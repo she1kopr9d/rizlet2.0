@@ -26,8 +26,5 @@ services:
     ports:
       - "3307:3306"
     volumes:
-      - mysql_data:/var/lib/mysql
+      - ./volume_data/mysql_data:/var/lib/mysql
     restart: unless-stopped
-
-volumes:
-  mysql_data:

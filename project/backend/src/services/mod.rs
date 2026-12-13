@@ -3,3 +3,4 @@ pub mod error;
 pub mod jwt;
 pub mod password;
 pub mod tokens;
+pub mod rbac;

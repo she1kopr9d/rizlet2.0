@@ -5,6 +5,7 @@ mod email;
 mod models;
 mod state;
 mod repositories;
+mod rbac;
 mod services;
 
 use axum::{
@@ -44,6 +45,15 @@ async fn init() -> Result<AppState, Box<dyn std::error::Error + Send + Sync>> {
         .connect_with(config.database.connect_options())
         .await?;
     info!("<DI:db> started");
+
+    crate::rbac::permissions::validate_registry()
+        .map_err(|e| format!("Permission registry invalid: {e}"))?;
+
+    let synced = crate::repositories::rbac_repo::sync_permissions(&db)
+        .await
+        .map_err(|e| format!("sync_permissions failed: {e}"))?;
+
+    info!("<DI:rbac> permissions synced: {synced} total");
 
     let mailer = crate::email::Mailer::new(&config.email)?;
     info!("<DI:mailer> started");

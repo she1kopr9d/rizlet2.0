@@ -2,6 +2,7 @@
 pub enum ServiceError {
     Validation(String),
     Unauthorized,
+    Forbidden,
     NotFound,
     Conflict(&'static str),
     TooManyRequests,
@@ -13,6 +14,7 @@ impl std::fmt::Display for ServiceError {
         match self {
             ServiceError::Validation(m) => write!(f, "Validation: {m}"),
             ServiceError::Unauthorized => write!(f, "Unauthorized"),
+            ServiceError::Forbidden => write!(f, "Forbidden"),
             ServiceError::NotFound => write!(f, "Not found"),
             ServiceError::Conflict(m) => write!(f, "Conflict: {m}"),
             ServiceError::TooManyRequests => write!(f, "Too many requests"),

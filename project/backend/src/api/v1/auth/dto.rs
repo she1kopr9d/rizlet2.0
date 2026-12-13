@@ -65,3 +65,12 @@ pub struct TokenPairResponse {
 pub struct MessageResponse {
     pub message: String,
 }
+
+#[derive(Serialize)]
+pub struct MeResponse {
+    pub id: u32,
+    pub username: String,
+    pub email: String,
+    pub roles: Vec<String>,
+    pub permissions: Vec<String>,
+}

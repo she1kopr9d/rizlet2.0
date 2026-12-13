@@ -121,6 +121,18 @@ pub async fn verify_email(state: &AppState, token: &str) -> Result<User, Service
         Err(e) => return Err(ServiceError::Internal(e.to_string())),
     };
 
+    match crate::repositories::rbac_repo::find_role_by_name(&state.db, "user").await {
+        Ok(Some(role)) => {
+            if let Err(e) = crate::repositories::rbac_repo::assign_role(
+                &state.db, user.id, role.id
+            ).await {
+                tracing::warn!(?e, user_id = user.id, "Не удалось назначить роль 'user'");
+            }
+        }
+        Ok(None) => tracing::warn!("Роль 'user' не найдена в БД"),
+        Err(e) => tracing::warn!(?e, "Ошибка поиска роли 'user'"),
+    }
+
     cleanup_pending(state, token, &pending).await;
     Ok(user)
 }

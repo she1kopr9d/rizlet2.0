@@ -9,6 +9,9 @@ use crate::api::error::ApiError;
 use crate::services::{auth as auth_service, error::ServiceError, jwt};
 use crate::state::AppState;
 use super::dto::*;
+use crate::api::extractors::CurrentUser;
+use crate::repositories::rbac_repo;
+use crate::services::rbac;
 
 #[derive(Deserialize)]
 pub struct VerifyEmailQuery {
@@ -86,20 +89,19 @@ pub async fn logout(
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn extract_user_id(state: &AppState, headers: &HeaderMap) -> Result<u32, ServiceError> {
-    let auth = headers.get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .ok_or(ServiceError::Unauthorized)?;
-    let token = auth.strip_prefix("Bearer ").ok_or(ServiceError::Unauthorized)?;
-    let claims = jwt::decode_access(token, &state.config.jwt.secret)?;
-    claims.sub.parse().map_err(|_| ServiceError::Unauthorized)
-}
-
 pub async fn me(
     State(state): State<AppState>,
-    headers: HeaderMap,
-) -> Result<Json<UserResponse>, ApiError> {
-    let user_id = extract_user_id(&state, &headers)?;
-    let user = auth_service::me(&state, user_id).await?;
-    Ok(Json(user.into()))
+    user: CurrentUser,
+) -> Result<Json<MeResponse>, ApiError> {
+    let db_user = auth_service::me(&state, user.id).await?;
+    let roles = rbac_repo::load_user_role_names(&state.db, user.id).await?;
+    let permissions = rbac::load_permissions_cached(&state, user.id).await?;
+
+    Ok(Json(MeResponse {
+        id: db_user.id,
+        username: db_user.username,
+        email: db_user.email,
+        roles,
+        permissions,
+    }))
 }
