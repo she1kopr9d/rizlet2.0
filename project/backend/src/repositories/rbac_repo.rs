@@ -63,9 +63,32 @@ pub async fn load_user_role_names(pool: &MySqlPool, user_id: u32) -> sqlx::Resul
     Ok(rows.into_iter().map(|(n,)| n).collect())
 }
 
+pub async fn load_user_roles_brief(
+    pool: &MySqlPool,
+    user_id: u32,
+) -> sqlx::Result<Vec<(u32, String)>> {
+    sqlx::query_as(
+        "SELECT r.id, r.verbose_name
+         FROM roles r
+         JOIN user_roles ur ON ur.role_id = r.id
+         WHERE ur.user_id = ?
+         ORDER BY r.id",
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
+}
+
 pub async fn find_role_by_name(pool: &MySqlPool, name: &str) -> sqlx::Result<Option<Role>> {
     sqlx::query_as::<_, Role>("SELECT id, verbose_name FROM roles WHERE verbose_name = ?")
         .bind(name)
+        .fetch_optional(pool)
+        .await
+}
+
+pub async fn find_role_by_id(pool: &MySqlPool, role_id: u32) -> sqlx::Result<Option<Role>> {
+    sqlx::query_as::<_, Role>("SELECT id, verbose_name FROM roles WHERE id = ?")
+        .bind(role_id)
         .fetch_optional(pool)
         .await
 }
@@ -82,6 +105,15 @@ pub async fn create_role(pool: &MySqlPool, name: &str) -> sqlx::Result<u32> {
         .execute(pool)
         .await?;
     Ok(res.last_insert_id() as u32)
+}
+
+pub async fn rename_role(pool: &MySqlPool, role_id: u32, new_name: &str) -> sqlx::Result<()> {
+    sqlx::query("UPDATE roles SET verbose_name = ? WHERE id = ?")
+        .bind(new_name)
+        .bind(role_id)
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 pub async fn delete_role(pool: &MySqlPool, role_id: u32) -> sqlx::Result<()> {
@@ -106,30 +138,38 @@ pub async fn load_role_permissions(pool: &MySqlPool, role_id: u32) -> sqlx::Resu
     Ok(rows.into_iter().map(|(c,)| c).collect())
 }
 
-pub async fn replace_role_permissions(
+pub async fn add_role_permissions(
     pool: &MySqlPool,
     role_id: u32,
     codes: &[String],
 ) -> sqlx::Result<()> {
-    let mut tx = pool.begin().await?;
-
-    sqlx::query("DELETE FROM role_permissions WHERE role_id = ?")
-        .bind(role_id)
-        .execute(&mut *tx)
-        .await?;
-
     for code in codes {
         sqlx::query(
-            "INSERT INTO role_permissions (role_id, permission_id)
+            "INSERT IGNORE INTO role_permissions (role_id, permission_id)
              SELECT ?, id FROM permissions WHERE code = ?",
         )
         .bind(role_id)
         .bind(code)
-        .execute(&mut *tx)
+        .execute(pool)
         .await?;
     }
+    Ok(())
+}
 
-    tx.commit().await?;
+pub async fn remove_role_permission(
+    pool: &MySqlPool,
+    role_id: u32,
+    code: &str,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "DELETE rp FROM role_permissions rp
+         JOIN permissions p ON p.id = rp.permission_id
+         WHERE rp.role_id = ? AND p.code = ?",
+    )
+    .bind(role_id)
+    .bind(code)
+    .execute(pool)
+    .await?;
     Ok(())
 }
 
