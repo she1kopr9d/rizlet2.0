@@ -14,6 +14,8 @@ services:
       context: ../backend
       dockerfile: ../backend/Dockerfile
     restart: unless-stopped
+    env_file:
+      - ./../backend/.env
 
   mysql:
     container_name: mysql
