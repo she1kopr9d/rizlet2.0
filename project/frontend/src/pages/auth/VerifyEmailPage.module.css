@@ -1,0 +1,85 @@
+/* src/pages/auth/VerifyEmailPage.module.css */
+.page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--s-6);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.card {
+  width: 100%;
+  max-width: 400px;
+  padding: var(--s-8);
+  background: var(--surface);
+  border-radius: var(--r-2xl);
+  box-shadow: var(--shadow-1);
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: var(--s-4);
+  border-radius: var(--r-lg);
+  background: var(--fill);
+  color: var(--ink-2);
+}
+
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.head {
+  margin-bottom: 0;
+}
+
+.eyebrow {
+  margin: 0 0 var(--s-2);
+  font-size: var(--t-2xs);
+  font-weight: 600;
+  letter-spacing: var(--ls-caps);
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.title {
+  margin: 0 0 var(--s-1);
+  font-size: var(--t-2xl);
+  font-weight: 700;
+  letter-spacing: var(--ls-heading);
+  line-height: var(--lh-tight);
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: var(--t-sm);
+  line-height: var(--lh-normal);
+  color: var(--ink-2);
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: var(--s-4);
+    align-items: start;
+  }
+
+  .card {
+    margin-top: 8vh;
+    padding: var(--s-6) var(--s-5);
+  }
+
+  .title {
+    font-size: var(--t-xl);
+  }
+}

@@ -1,6 +1,11 @@
-use sqlx::MySqlPool;
-use crate::rbac::permissions::ALL;
+use crate::models::permission::Permission;
 use crate::models::role::Role;
+use crate::rbac::permissions::ALL;
+use crate::{
+    common::pagination::{Page, Pagination},
+    models::role::RoleWithPermissions,
+};
+use sqlx::MySqlPool;
 
 pub async fn sync_permissions(pool: &MySqlPool) -> sqlx::Result<usize> {
     let mut count = 0;
@@ -93,10 +98,44 @@ pub async fn find_role_by_id(pool: &MySqlPool, role_id: u32) -> sqlx::Result<Opt
         .await
 }
 
-pub async fn list_roles(pool: &MySqlPool) -> sqlx::Result<Vec<Role>> {
-    sqlx::query_as::<_, Role>("SELECT id, verbose_name FROM roles ORDER BY id")
-        .fetch_all(pool)
-        .await
+pub async fn list_roles(
+    pool: &MySqlPool,
+    pagination: Pagination,
+) -> sqlx::Result<Page<RoleWithPermissions>> {
+    let mut tx = pool.begin().await?;
+    let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM roles")
+        .fetch_one(&mut *tx)
+        .await?;
+    // Page roles before the join so every role keeps its complete permission list.
+    let rows = sqlx::query_as::<_, (u32, String, Option<String>)>(
+        "SELECT r.id, r.verbose_name, p.code
+         FROM (SELECT id, verbose_name FROM roles ORDER BY id LIMIT ? OFFSET ?) r
+         LEFT JOIN role_permissions rp ON rp.role_id = r.id
+         LEFT JOIN permissions p ON p.id = rp.permission_id
+         ORDER BY r.id, p.code",
+    )
+    .bind(pagination.limit())
+    .bind(pagination.offset())
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(pagination.finish(group_roles(rows), total as u64))
+}
+
+fn group_roles(rows: Vec<(u32, String, Option<String>)>) -> Vec<RoleWithPermissions> {
+    let mut roles: Vec<RoleWithPermissions> = Vec::new();
+    for (id, verbose_name, code) in rows {
+        if let Some(role) = roles.last_mut().filter(|role| role.id == id) {
+            role.permissions.extend(code);
+        } else {
+            roles.push(RoleWithPermissions {
+                id,
+                verbose_name,
+                permissions: code.into_iter().collect(),
+            });
+        }
+    }
+    roles
 }
 
 pub async fn create_role(pool: &MySqlPool, name: &str) -> sqlx::Result<u32> {
@@ -199,10 +238,37 @@ pub async fn unassign_role(pool: &MySqlPool, user_id: u32, role_id: u32) -> sqlx
     Ok(())
 }
 
-pub async fn list_all_permissions(
+pub async fn list_permissions(
     pool: &MySqlPool,
-) -> sqlx::Result<Vec<(u32, String, String)>> {
-    sqlx::query_as("SELECT id, code, verbose_name FROM permissions ORDER BY code")
-        .fetch_all(pool)
-        .await
+    pagination: Pagination,
+) -> sqlx::Result<Page<Permission>> {
+    let mut tx = pool.begin().await?;
+    let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM permissions")
+        .fetch_one(&mut *tx)
+        .await?;
+    let items = sqlx::query_as(
+        "SELECT id, code, verbose_name FROM permissions ORDER BY code, id LIMIT ? OFFSET ?",
+    )
+    .bind(pagination.limit())
+    .bind(pagination.offset())
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(pagination.finish(items, total as u64))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn keeps_roles_without_permissions_and_groups_codes() {
+        let roles = group_roles(vec![
+            (1, "a".into(), None),
+            (2, "b".into(), Some("x".into())),
+            (2, "b".into(), Some("y".into())),
+        ]);
+        assert_eq!(roles.len(), 2);
+        assert!(roles[0].permissions.is_empty());
+        assert_eq!(roles[1].permissions, ["x", "y"]);
+    }
 }

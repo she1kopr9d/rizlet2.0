@@ -1,0 +1,14 @@
+import { get_auth_client } from "../../services/_token_service";
+
+export interface MeResponse{
+    id: number;
+    username: string;
+    email: string;
+    roles: Array<string>;
+    permissions: Array<string>;
+}
+
+export async function me_api(): Promise<MeResponse>{
+    const auth_api = await get_auth_client();
+    return await auth_api.get<MeResponse>("/auth/me");
+}

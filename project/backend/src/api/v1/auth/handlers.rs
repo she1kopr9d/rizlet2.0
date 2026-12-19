@@ -1,17 +1,18 @@
+use crate::api::response::{ApiResponse, ApiResult};
 use axum::{
-    extract::{Query, State},
-    http::{header, HeaderMap, StatusCode},
     Json,
+    extract::{Query, State},
+    http::StatusCode,
 };
 use serde::Deserialize;
 
-use crate::api::error::ApiError;
-use crate::services::{auth as auth_service, error::ServiceError, jwt};
-use crate::state::AppState;
 use super::dto::*;
+use crate::api::error::ApiError;
 use crate::api::extractors::CurrentUser;
 use crate::repositories::rbac_repo;
+use crate::services::auth as auth_service;
 use crate::services::rbac;
+use crate::state::AppState;
 
 #[derive(Deserialize)]
 pub struct VerifyEmailQuery {
@@ -21,11 +22,11 @@ pub struct VerifyEmailQuery {
 pub async fn register(
     State(state): State<AppState>,
     Json(p): Json<RegisterPayload>,
-) -> Result<(StatusCode, Json<MessageResponse>), ApiError> {
+) -> Result<(StatusCode, ApiResponse<MessageResponse>), ApiError> {
     auth_service::register(&state, &p.username, &p.email, &p.password).await?;
     Ok((
         StatusCode::ACCEPTED,
-        Json(MessageResponse {
+        ApiResponse::ok(MessageResponse {
             message: "Регистрация инициирована. Проверьте почту.".into(),
         }),
     ))
@@ -34,33 +35,39 @@ pub async fn register(
 pub async fn verify_email(
     State(state): State<AppState>,
     Query(q): Query<VerifyEmailQuery>,
-) -> Result<Json<MessageResponse>, ApiError> {
+) -> ApiResult<MessageResponse> {
     auth_service::verify_email(&state, &q.token).await?;
-    Ok(Json(MessageResponse { message: "Email подтверждён".into() }))
+    Ok(ApiResponse::ok(MessageResponse {
+        message: "Email подтверждён".into(),
+    }))
 }
 
 pub async fn resend_verification(
     State(state): State<AppState>,
     Json(p): Json<ResendPayload>,
-) -> Result<Json<MessageResponse>, ApiError> {
+) -> ApiResult<MessageResponse> {
     auth_service::resend_verification(&state, &p.email).await?;
-    Ok(Json(MessageResponse { message: "Письмо отправлено".into() }))
+    Ok(ApiResponse::ok(MessageResponse {
+        message: "Письмо отправлено".into(),
+    }))
 }
 
 pub async fn login(
     State(state): State<AppState>,
     Json(p): Json<LoginPayload>,
-) -> Result<Json<LoginResponse>, ApiError> {
+) -> ApiResult<LoginResponse> {
     let challenge = auth_service::login(&state, &p.identifier, &p.password).await?;
-    Ok(Json(LoginResponse { challenge_token: challenge }))
+    Ok(ApiResponse::ok(LoginResponse {
+        challenge_token: challenge,
+    }))
 }
 
 pub async fn verify_2fa(
     State(state): State<AppState>,
     Json(p): Json<Verify2faPayload>,
-) -> Result<Json<TokenPairResponse>, ApiError> {
+) -> ApiResult<TokenPairResponse> {
     let pair = auth_service::verify_2fa(&state, &p.challenge_token, &p.code).await?;
-    Ok(Json(TokenPairResponse {
+    Ok(ApiResponse::ok(TokenPairResponse {
         access_token: pair.access_token,
         refresh_token: pair.refresh_token,
         expires_in: pair.expires_in,
@@ -71,9 +78,9 @@ pub async fn verify_2fa(
 pub async fn refresh(
     State(state): State<AppState>,
     Json(p): Json<RefreshPayload>,
-) -> Result<Json<TokenPairResponse>, ApiError> {
+) -> ApiResult<TokenPairResponse> {
     let pair = auth_service::refresh(&state, &p.refresh_token).await?;
-    Ok(Json(TokenPairResponse {
+    Ok(ApiResponse::ok(TokenPairResponse {
         access_token: pair.access_token,
         refresh_token: pair.refresh_token,
         expires_in: pair.expires_in,
@@ -89,15 +96,12 @@ pub async fn logout(
     Ok(StatusCode::NO_CONTENT)
 }
 
-pub async fn me(
-    State(state): State<AppState>,
-    user: CurrentUser,
-) -> Result<Json<MeResponse>, ApiError> {
+pub async fn me(State(state): State<AppState>, user: CurrentUser) -> ApiResult<MeResponse> {
     let db_user = auth_service::me(&state, user.id).await?;
     let roles = rbac_repo::load_user_role_names(&state.db, user.id).await?;
     let permissions = rbac::load_permissions_cached(&state, user.id).await?;
 
-    Ok(Json(MeResponse {
+    Ok(ApiResponse::ok(MeResponse {
         id: db_user.id,
         username: db_user.username,
         email: db_user.email,

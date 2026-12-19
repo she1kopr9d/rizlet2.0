@@ -3825,3 +3825,37 @@ button.chip.chipSelected:hover {
     width: auto;
   }
 }
+
+.input:focus-visible,
+.textarea:focus-visible,
+.select:focus-visible,
+.otpCell:focus-visible {
+  outline: none !important;
+}
+
+.input::-ms-reveal,
+.input::-ms-clear {
+  display: none !important;
+}
+
+.input::-webkit-contacts-auto-fill-button,
+.input::-webkit-credentials-auto-fill-button,
+.input::-webkit-caps-lock-indicator {
+  visibility: hidden !important;
+  display: none !important;
+  pointer-events: none !important;
+}
+
+.input:-webkit-autofill,
+.input:-webkit-autofill:hover,
+.input:-webkit-autofill:focus,
+.input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 50px var(--surface) inset !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  caret-color: var(--ink) !important;
+  transition: background-color 5000s ease-in-out 0s !important;
+}
+
+.inputWrap:focus-within {
+  outline: none !important;
+}

@@ -1,24 +1,10 @@
 use serde::{Deserialize, Serialize};
-use crate::models::user::User;
 
 #[derive(Deserialize)]
 pub struct RegisterPayload {
     pub username: String,
     pub email: String,
     pub password: String,
-}
-
-#[derive(Serialize)]
-pub struct UserResponse {
-    pub id: u32,
-    pub username: String,
-    pub email: String,
-}
-
-impl From<User> for UserResponse {
-    fn from(u: User) -> Self {
-        Self { id: u.id, username: u.username, email: u.email }
-    }
 }
 
 #[derive(Deserialize)]

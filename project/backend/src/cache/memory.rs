@@ -66,15 +66,4 @@ impl Cache for InMemoryCache {
     async fn exists(&self, key: &str) -> CacheResult<bool> {
         Ok(self.get(key).await?.is_some())
     }
-
-    async fn dump(&self) -> CacheResult<Vec<(String, String)>> {
-        let now = Instant::now();
-        let entries = self
-            .data
-            .iter()
-            .filter(|e| e.expires_at > now)
-            .map(|e| (e.key().clone(), e.value().value.clone()))
-            .collect();
-        Ok(entries)
-    }
 }

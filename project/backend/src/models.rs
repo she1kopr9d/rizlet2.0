@@ -1,6 +1,3 @@
 pub mod permission;
 pub mod role;
 pub mod user;
-pub mod refresh_token;
-pub mod user_role;
-pub mod role_permission;

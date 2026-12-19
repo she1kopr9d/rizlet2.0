@@ -6,3 +6,9 @@ pub struct Role {
     pub id: u32,
     pub verbose_name: String,
 }
+#[derive(Debug, Serialize)]
+pub struct RoleWithPermissions {
+    pub id: u32,
+    pub verbose_name: String,
+    pub permissions: Vec<String>,
+}

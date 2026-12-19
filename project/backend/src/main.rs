@@ -1,3 +1,4 @@
+mod common;
 mod api;
 mod cache;
 mod configs;
@@ -113,6 +114,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     let app = Router::new()
         .nest("/api/v1", api::v1::router())
+        .layer(axum::middleware::map_response(api::error::normalize_rejection))
         .layer(TraceLayer::new_for_http())
         .layer(build_cors())
         .with_state(state);

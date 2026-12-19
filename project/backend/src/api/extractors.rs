@@ -28,7 +28,6 @@ impl FromRequestParts<AppState> for CurrentUser {
 }
 
 pub struct Requires<P: Permission> {
-    pub user_id: u32,
     _marker: PhantomData<P>,
 }
 
@@ -38,6 +37,6 @@ impl<P: Permission> FromRequestParts<AppState> for Requires<P> {
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
         let user = CurrentUser::from_request_parts(parts, state).await?;
         rbac::require_permission(state, user.id, P::CODE).await?;
-        Ok(Requires { user_id: user.id, _marker: PhantomData })
+        Ok(Requires { _marker: PhantomData })
     }
 }

@@ -52,8 +52,4 @@ impl Mailer {
         tracing::info!(to = %to, subject = %subject, "Письмо отправлено");
         Ok(())
     }
-
-    pub fn from_address(&self) -> String {
-        self.from.to_string()
-    }
 }
