@@ -17,4 +17,6 @@ pub fn routes() -> Router<AppState> {
         .route("/refresh", post(handlers::refresh))
         .route("/logout", post(handlers::logout))
         .route("/me", get(handlers::me))
+        .route("/sessions", get(handlers::sessions))
+        .route("/sessions/{id}", axum::routing::delete(handlers::revoke_session))
 }

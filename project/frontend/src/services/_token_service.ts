@@ -48,10 +48,23 @@ function has_refresh_token(): boolean {
   return localStorageAdapter.getItem(env.REFRESH_TOKEN) !== null;
 }
 
+function has_session_claim(accessToken: string): boolean {
+  try {
+    const payload = accessToken.split('.')[1];
+    if (!payload) return false;
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const claims = JSON.parse(window.atob(padded)) as { sid?: unknown };
+    return typeof claims.sid === 'number' && Number.isInteger(claims.sid);
+  } catch {
+    return false;
+  }
+}
+
 function is_access_token_valid(): boolean {
   const accessToken = localStorageAdapter.getItem(env.ACCESS_TOKEN);
   const expiresAtStr = localStorageAdapter.getItem(env.ACCESS_TOKEN_EXPIRES_AT);
-  if (!accessToken || !expiresAtStr) return false;
+  if (!accessToken || !expiresAtStr || !has_session_claim(accessToken)) return false;
   const expiresAt = Number(expiresAtStr);
   if (!Number.isFinite(expiresAt)) return false;
   return Date.now() < expiresAt;

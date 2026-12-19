@@ -147,3 +147,134 @@ async fn mysql_pagination() {
     assert_eq!(beyond.meta.total, 2);
     pool.close().await;
 }
+
+#[tokio::test]
+#[ignore = "requires RIZLET_TEST_DATABASE_URL pointing to an isolated MySQL 8 database"]
+async fn mysql_admin_users() {
+    use crate::{
+        cache::InMemoryCache,
+        configs::{app::AppConfig, database::DatabaseConfig, email::EmailConfig, jwt::JwtConfig},
+        email::Mailer,
+        services::jwt,
+        state::AppState,
+    };
+    use std::sync::Arc;
+    let url = std::env::var("RIZLET_TEST_DATABASE_URL").unwrap();
+    let pool = sqlx::mysql::MySqlPoolOptions::new()
+        .max_connections(1)
+        .connect(&url)
+        .await
+        .unwrap();
+    for sql in [
+        "CREATE TEMPORARY TABLE users (id INT UNSIGNED PRIMARY KEY, username VARCHAR(100), email VARCHAR(255) UNIQUE, password_hash VARCHAR(255), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
+        "CREATE TEMPORARY TABLE permissions (id INT UNSIGNED PRIMARY KEY, code VARCHAR(50))",
+        "CREATE TEMPORARY TABLE role_permissions (role_id INT UNSIGNED, permission_id INT UNSIGNED)",
+        "CREATE TEMPORARY TABLE user_roles (user_id INT UNSIGNED, role_id INT UNSIGNED)",
+        "INSERT INTO users (id, username, email, password_hash) VALUES (1,'alice','alice@example.com','test'),(2,'bob','bob@example.com','test'),(3,'robert','robert@example.com','test')",
+        "INSERT INTO permissions VALUES (1,'users.read'),(2,'users.write')",
+        "INSERT INTO role_permissions VALUES (1,1),(1,2),(2,1)",
+        "INSERT INTO user_roles VALUES (1,1),(2,2)",
+    ] {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    }
+    let email = EmailConfig {
+        server: "localhost".into(),
+        port: 465,
+        username: "test".into(),
+        password: "test".into(),
+        from: "test@example.com".into(),
+    };
+    let mailer = Mailer::new(&email).unwrap();
+    let config = AppConfig {
+        database: DatabaseConfig {
+            host: "localhost".into(),
+            port: 3306,
+            user: "test".into(),
+            password: "test".into(),
+            database: "test".into(),
+        },
+        email,
+        jwt: JwtConfig {
+            secret: "local test signing configuration only".into(),
+            access_ttl_secs: 60,
+            refresh_ttl_days: 1,
+        },
+    };
+    let secret = config.jwt.secret.clone();
+    let state = AppState {
+        config: Arc::new(config),
+        db: pool.clone(),
+        mailer,
+        cache: Arc::new(InMemoryCache::new()),
+    };
+    let app = crate::api::v1::router().with_state(state);
+    let send = |actor, method: &'static str, path: &'static str, payload: serde_json::Value| {
+        let app = app.clone();
+        let token = jwt::encode_access(actor, 1, &secret, 60).unwrap();
+        async move {
+            let req = Request::builder()
+                .method(method)
+                .uri(path)
+                .header("authorization", format!("Bearer {token}"))
+                .header("content-type", "application/json")
+                .body(Body::from(payload.to_string()))
+                .unwrap();
+            let response = app.oneshot(req).await.unwrap();
+            let status = response.status().as_u16();
+            let bytes = to_bytes(response.into_body(), 8192).await.unwrap();
+            (
+                status,
+                serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null),
+            )
+        }
+    };
+    let (status, page) = send(1, "GET", "/admin/users?q=BO&per_page=1", Value::Null).await;
+    assert_eq!(status, 200);
+    assert_eq!(page["meta"]["total"], 1);
+    assert_eq!(page["data"][0]["id"], 2);
+    assert!(page["data"][0].get("password_hash").is_none());
+    assert_eq!(send(3, "GET", "/admin/users", Value::Null).await.0, 403);
+    assert_eq!(
+        send(
+            2,
+            "PATCH",
+            "/admin/users/3",
+            json!({"email":"updated@example.com"})
+        )
+        .await
+        .0,
+        403
+    );
+    assert_eq!(
+        send(
+            1,
+            "PATCH",
+            "/admin/users/3",
+            json!({"email":"bob@example.com"})
+        )
+        .await
+        .0,
+        409
+    );
+    assert_eq!(
+        send(
+            1,
+            "PATCH",
+            "/admin/users/3",
+            json!({"email":"updated@example.com"})
+        )
+        .await
+        .1["data"]["email"],
+        "updated@example.com"
+    );
+    assert_eq!(
+        send(1, "DELETE", "/admin/users/1", Value::Null).await.0,
+        409
+    );
+    assert_eq!(
+        send(1, "DELETE", "/admin/users/3", Value::Null).await.0,
+        204
+    );
+    assert_eq!(send(1, "GET", "/admin/users/3", Value::Null).await.0, 404);
+    pool.close().await;
+}

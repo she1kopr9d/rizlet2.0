@@ -6,14 +6,17 @@ use crate::services::error::ServiceError;
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Claims {
     pub sub: String,
+    #[serde(default)]
+    pub sid: Option<u32>,
     pub exp: usize,
     pub iat: usize,
 }
 
-pub fn encode_access(user_id: u32, secret: &str, ttl_secs: u64) -> Result<String, ServiceError> {
+pub fn encode_access(user_id: u32, session_id: u32, secret: &str, ttl_secs: u64) -> Result<String, ServiceError> {
     let now = Utc::now().timestamp() as usize;
     let claims = Claims {
         sub: user_id.to_string(),
+        sid: Some(session_id),
         iat: now,
         exp: now + ttl_secs as usize,
     };

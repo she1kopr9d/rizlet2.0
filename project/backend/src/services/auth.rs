@@ -233,12 +233,12 @@ pub async fn verify_2fa(
     state.cache.delete(&code_key).await.ok();
     state.cache.delete(&format!("2fa:{challenge}")).await.ok();
 
-    let access = jwt::encode_access(user_id, &state.config.jwt.secret, state.config.jwt.access_ttl_secs)?;
     let refresh = tokens::generate_refresh();
     let refresh_hash = tokens::hash_refresh(&refresh);
 
     let expires_at = Utc::now() + Duration::days(state.config.jwt.refresh_ttl_days as i64);
-    refresh_token_repo::insert(&state.db, &refresh_hash, user_id, expires_at).await?;
+    let session_id = refresh_token_repo::insert(&state.db, &refresh_hash, user_id, expires_at).await?;
+    let access = jwt::encode_access(user_id, session_id, &state.config.jwt.secret, state.config.jwt.access_ttl_secs)?;
 
     Ok(TokenPair {
         access_token: access,
@@ -254,11 +254,11 @@ pub async fn refresh(state: &AppState, refresh_in: &str) -> Result<TokenPair, Se
 
     refresh_token_repo::revoke(&state.db, &hash).await?;
 
-    let access = jwt::encode_access(user_id, &state.config.jwt.secret, state.config.jwt.access_ttl_secs)?;
     let new_refresh = tokens::generate_refresh();
     let new_hash = tokens::hash_refresh(&new_refresh);
     let expires_at = Utc::now() + Duration::days(state.config.jwt.refresh_ttl_days as i64);
-    refresh_token_repo::insert(&state.db, &new_hash, user_id, expires_at).await?;
+    let session_id = refresh_token_repo::insert(&state.db, &new_hash, user_id, expires_at).await?;
+    let access = jwt::encode_access(user_id, session_id, &state.config.jwt.secret, state.config.jwt.access_ttl_secs)?;
 
     Ok(TokenPair {
         access_token: access,
@@ -271,6 +271,25 @@ pub async fn logout(state: &AppState, refresh_in: &str) -> Result<(), ServiceErr
     let hash = tokens::hash_refresh(refresh_in);
     refresh_token_repo::revoke(&state.db, &hash).await?;
     Ok(())
+}
+
+pub async fn sessions(
+    state: &AppState,
+    user_id: u32,
+) -> Result<Vec<crate::models::refresh_token::ActiveRefreshSession>, ServiceError> {
+    Ok(refresh_token_repo::list_active_for_user(&state.db, user_id).await?)
+}
+
+pub async fn revoke_session(
+    state: &AppState,
+    user_id: u32,
+    session_id: u32,
+) -> Result<(), ServiceError> {
+    if refresh_token_repo::revoke_session(&state.db, user_id, session_id).await? {
+        Ok(())
+    } else {
+        Err(ServiceError::NotFound)
+    }
 }
 
 pub async fn me(state: &AppState, user_id: u32) -> Result<User, ServiceError> {

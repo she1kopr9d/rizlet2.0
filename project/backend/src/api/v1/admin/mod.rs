@@ -1,5 +1,6 @@
 pub mod dto;
 pub mod handlers;
+mod users;
 
 use crate::state::AppState;
 use axum::{
@@ -9,6 +10,13 @@ use axum::{
 
 pub fn routes() -> Router<AppState> {
     Router::new()
+        .route("/users", get(users::list))
+        .route(
+            "/users/{id}",
+            get(users::get)
+                .patch(users::update_email)
+                .delete(users::delete),
+        )
         .route("/permissions", get(handlers::list_permissions))
         .route(
             "/roles",

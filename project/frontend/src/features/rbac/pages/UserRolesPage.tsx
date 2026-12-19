@@ -1,20 +1,20 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Button } from '../../../components/ui';
+import { Alert, Button, EmptyState, Field, Loader, Select, Table, Td, Th, Tr } from '../../../components/ui';
 import { useUserRoles } from '../hooks/useUserRoles';
 import { useAllRoles } from '../hooks/useRoles';
 import s from './Rbac.module.css';
 
-export default function UserRolesPage() {
+export default function UserRolesPage({ embedded = false }: { embedded?: boolean }) {
   const { id } = useParams();
   const userId = Number(id);
   const { data, loading, error, assign, unassign, busy, mutationError } = useUserRoles(userId);
   const roles = useAllRoles();
   const [selected, setSelected] = useState<number | ''>('');
 
-  if (!Number.isFinite(userId)) return <p className={s.stateError}>Неверный id</p>;
-  if (loading || roles.loading) return <p className={s.state}>Загрузка…</p>;
-  if (error || roles.error) return <p className={s.stateError}>{error || roles.error}</p>;
+  if (!Number.isFinite(userId)) return <Alert tone="danger">Неверный id</Alert>;
+  if (loading || roles.loading) return <div className={s.loading} role="status"><Loader />Загрузка…</div>;
+  if (error || roles.error) return <Alert tone="danger">{error || roles.error}</Alert>;
   if (!data) return null;
 
   const assignedIds = new Set(data.roles.map((r) => r.id));
@@ -27,55 +27,53 @@ export default function UserRolesPage() {
 
   return (
     <section className={s.page}>
-      <header className={s.header}>
+      {embedded ? <h3>Роли пользователя</h3> : <header className={s.header}>
         <h1>Роли пользователя #{data.user_id}</h1>
         <p className={s.subtitle}>Назначение и снятие ролей</p>
-      </header>
+      </header>}
 
-      {mutationError && <p role="alert" className={s.stateError}>{mutationError}</p>}
+      {mutationError && <Alert tone="danger">{mutationError}</Alert>}
       {data.roles.length === 0 ? (
-        <p className={s.state}>Ролей нет</p>
+        <EmptyState compact title="Ролей нет" />
       ) : (
-        <table className={s.table}>
+        <Table>
           <thead>
-            <tr>
-              <th>ID</th>
-              <th>Название</th>
-              <th />
-            </tr>
+            <Tr>
+              <Th scope="col">ID</Th>
+              <Th scope="col">Название</Th>
+              <Th align="right" scope="col">Действия</Th>
+            </Tr>
           </thead>
           <tbody>
             {data.roles.map((role) => (
-              <tr key={role.id}>
-                <td className={s.mono}>{role.id}</td>
-                <td>{role.verbose_name}</td>
-                <td className={s.actions}>
+              <Tr key={role.id}>
+                <Td className={s.mono}>{role.id}</Td>
+                <Td>{role.verbose_name}</Td>
+                <Td align="right"><div className={s.actions}>
                   <Button variant="ghost" size="sm" disabled={busy} onClick={() => unassign(role.id)}>
                     Снять
                   </Button>
-                </td>
-              </tr>
+                </div></Td>
+              </Tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
 
-      <h2 className={s.sectionTitle}>Назначить роль</h2>
-      <div className={s.inlineForm}>
-        <select
-          className={s.input}
-          value={selected}
-          onChange={(e) => setSelected(e.target.value === '' ? '' : Number(e.target.value))}
-        >
-          <option value="">— выберите роль —</option>
-          {available.map((r) => (
-            <option key={r.id} value={r.id}>{r.verbose_name}</option>
-          ))}
-        </select>
-        <Button type="button" disabled={busy || selected === ''} onClick={handleAssign}>
-          Назначить
-        </Button>
-      </div>
+      <form className={s.inlineForm} onSubmit={event => {
+        event.preventDefault();
+        if (!busy) void handleAssign();
+      }}>
+        <Field label="Назначить роль" htmlFor="assign-role" className={s.flexField}
+          hint={available.length ? undefined : 'Нет доступных ролей'}>
+          <Select id="assign-role" value={selected} disabled={!available.length}
+            onChange={event => setSelected(event.target.value === '' ? '' : Number(event.target.value))}>
+            <option value="">Выберите роль</option>
+            {available.map(role => <option key={role.id} value={role.id}>{role.verbose_name}</option>)}
+          </Select>
+        </Field>
+        <Button type="submit" disabled={busy || selected === ''}>Назначить</Button>
+      </form>
     </section>
   );
 }

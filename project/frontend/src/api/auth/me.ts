@@ -8,7 +8,7 @@ export interface MeResponse{
     permissions: Array<string>;
 }
 
-export async function me_api(): Promise<MeResponse>{
+export async function me_api(signal?: AbortSignal): Promise<MeResponse>{
     const auth_api = await get_auth_client();
-    return await auth_api.get<MeResponse>("/auth/me");
+    return await auth_api.get<MeResponse>("/auth/me", { signal });
 }

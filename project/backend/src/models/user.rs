@@ -10,3 +10,11 @@ pub struct User {
     pub email: String,
     pub created_at: DateTime<Utc>,
 }
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct AdminUser {
+    pub id: u32,
+    pub username: String,
+    pub email: String,
+    pub created_at: DateTime<Utc>,
+}

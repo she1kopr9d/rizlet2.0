@@ -96,6 +96,33 @@ pub async fn logout(
     Ok(StatusCode::NO_CONTENT)
 }
 
+pub async fn sessions(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> ApiResult<Vec<SessionResponse>> {
+    let sessions = auth_service::sessions(&state, user.id).await?;
+    Ok(ApiResponse::ok(
+        sessions
+            .into_iter()
+            .map(|session| SessionResponse {
+                current: user.session_id == Some(session.id),
+                id: session.id,
+                created_at: session.created_at,
+                expires_at: session.expires_at,
+            })
+            .collect(),
+    ))
+}
+
+pub async fn revoke_session(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    axum::extract::Path(id): axum::extract::Path<u32>,
+) -> Result<StatusCode, ApiError> {
+    auth_service::revoke_session(&state, user.id, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub async fn me(State(state): State<AppState>, user: CurrentUser) -> ApiResult<MeResponse> {
     let db_user = auth_service::me(&state, user.id).await?;
     let roles = rbac_repo::load_user_role_names(&state.db, user.id).await?;

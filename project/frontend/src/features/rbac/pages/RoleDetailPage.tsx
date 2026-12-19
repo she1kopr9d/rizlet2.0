@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { Button } from '../../../components/ui';
+import { Link, useParams } from 'react-router-dom';
+import { Alert, Button, EmptyState, Field, Input, ListGroup, ListRow, Loader, buttonClass } from '../../../components/ui';
 import { useAllPermissions } from '../hooks/usePermissions';
 import { useRole } from '../hooks/useRoles';
 import s from './Rbac.module.css';
@@ -16,10 +16,10 @@ export default function RoleDetailPage() {
   const [draft, setDraft] = useState<{ id: number; name: string } | null>(null);
   const { busy, mutationError } = roles;
 
-  if (!Number.isFinite(roleId)) return <p className={s.stateError}>Неверный id</p>;
-  if (roles.loading || permissions.loading) return <p className={s.state}>Загрузка…</p>;
-  if (roles.error || permissions.error) return <p className={s.stateError}>{roles.error || permissions.error}</p>;
-  if (!role) return <p className={s.stateError}>Роль не найдена</p>;
+  if (!Number.isFinite(roleId)) return <Alert tone="danger">Неверный id</Alert>;
+  if (roles.loading || permissions.loading) return <div className={s.loading} role="status"><Loader />Загрузка…</div>;
+  if (roles.error || permissions.error) return <Alert tone="danger">{roles.error || permissions.error}</Alert>;
+  if (!role) return <Alert tone="danger">Роль не найдена</Alert>;
 
   const name = draft?.id === roleId ? draft.name : role.verbose_name;
 
@@ -36,18 +36,16 @@ export default function RoleDetailPage() {
   return (
     <section className={s.page}>
       <header className={s.header}>
-        <h1>Роль «{role.verbose_name}»</h1>
+        <Link className={buttonClass({ variant: "link", className: s.back })} to="/admin/roles">← Роли</Link>
+        <h2>Роль «{role.verbose_name}»</h2>
         <p className={s.subtitle}>ID {role.id}</p>
       </header>
 
-      {mutationError && <p role="alert" className={s.stateError}>{mutationError}</p>}
+      {mutationError && <Alert tone="danger">{mutationError}</Alert>}
       <form className={s.inlineForm} onSubmit={handleRename}>
-        <input
-          className={s.input}
-          value={name}
-          onChange={(e) => setDraft({ id: roleId, name: e.target.value })}
-          maxLength={100}
-        />
+        <Field label="Название роли" htmlFor="role-name" className={s.flexField}>
+          <Input id="role-name" value={name} onChange={e => setDraft({ id: roleId, name: e.target.value })} maxLength={100} />
+        </Field>
         <Button type="submit" disabled={busy || !name.trim() || name.trim() === role.verbose_name}>
           Переименовать
         </Button>
@@ -55,46 +53,31 @@ export default function RoleDetailPage() {
 
       <h2 className={s.sectionTitle}>Права роли</h2>
       {role.permissions.length === 0 ? (
-        <p className={s.state}>Права не назначены</p>
+        <EmptyState compact title="Права не назначены" />
       ) : (
-        <ul className={s.chips}>
-          {role.permissions.map((code) => (
-            <li key={code} className={s.chip}>
-              <span className={s.mono}>{code}</span>
-              <button
-                type="button"
-                className={s.chipRemove}
-                disabled={busy}
-                onClick={() => roles.removePermission(code)}
-                aria-label={`Убрать ${code}`}
-              >
-                ×
-              </button>
-            </li>
+        <ListGroup>
+          {role.permissions.map(code => (
+            <ListRow key={code} title={code}
+              subtitle={permissions.data?.find(permission => permission.code === code)?.verbose_name}
+              trailing={<Button variant="ghost" size="sm" disabled={busy}
+                aria-label={`Убрать право ${code}`}
+                onClick={() => roles.removePermission(code)}>Убрать</Button>} />
           ))}
-        </ul>
+        </ListGroup>
       )}
 
       <h2 className={s.sectionTitle}>Добавить права</h2>
       {available.length === 0 ? (
-        <p className={s.state}>Все права уже назначены</p>
+        <EmptyState compact title="Все права уже назначены" />
       ) : (
-        <ul className={s.checkList}>
-          {available.map((p) => (
-            <li key={p.code} className={s.checkRow}>
-              <span className={s.mono}>{p.code}</span>
-              <span className={s.muted}>{p.verbose_name}</span>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={busy}
-                onClick={() => roles.addPermissions({ codes: [p.code] })}
-              >
-                Добавить
-              </Button>
-            </li>
+        <ListGroup>
+          {available.map(permission => (
+            <ListRow key={permission.code} title={permission.verbose_name} subtitle={permission.code}
+              trailing={<Button variant="secondary" size="sm" disabled={busy}
+                aria-label={`Добавить право ${permission.code}`}
+                onClick={() => roles.addPermissions({ codes: [permission.code] })}>Добавить</Button>} />
           ))}
-        </ul>
+        </ListGroup>
       )}
     </section>
   );

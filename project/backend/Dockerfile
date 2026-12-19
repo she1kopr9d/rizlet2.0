@@ -5,21 +5,26 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential pkg-config \
     && rm -rf /var/lib/apt/lists/*
 
-# 1. Кэшируем зависимости отдельно от исходников
 COPY Cargo.toml Cargo.lock ./
-RUN mkdir src && echo "fn main() {}" > src/main.rs \
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/app/target,sharing=locked \
+    mkdir src && printf 'fn main() {}\n' > src/main.rs \
     && cargo build --release --locked \
     && rm -rf src
 
-# 2. Копируем только src (target/ исключён .dockerignore)
 COPY src ./src
-RUN touch src/main.rs && cargo build --release --locked
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/app/target,sharing=locked \
+    touch src/main.rs \
+    && cargo build --release --locked \
+    && install -D /app/target/release/backend /out/backend
 
-FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates libsqlite3-0 \
-    && rm -rf /var/lib/apt/lists/*
-
-COPY --from=builder /app/target/release/backend /usr/local/bin/backend
+FROM debian:trixie-slim AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system backend \
+    && useradd --system --gid backend --home-dir /nonexistent backend
+COPY --from=builder --chown=backend:backend /out/backend /usr/local/bin/backend
+USER backend
 EXPOSE 8000
-CMD ["backend"]
+ENTRYPOINT ["/usr/local/bin/backend"]

@@ -1,4 +1,4 @@
-import type { ApiResponse, ApiFailure, PaginatedResponse, PaginationParams } from './contracts';
+import type { ApiResponse, ApiFailure, PaginatedResponse } from './contracts';
 // httpClient.ts
 import axios from 'axios';
 import type { AxiosInstance } from 'axios';
@@ -37,7 +37,7 @@ export class HttpClient {
     });
   }
 
-  async getPage<T>(path: string, params: PaginationParams = {}, signal?: AbortSignal): Promise<PaginatedResponse<T>> {
+  async getPage<T>(path: string, params: NonNullable<RequestOptions["params"]> = {}, signal?: AbortSignal): Promise<PaginatedResponse<T>> {
     const { data } = await this.instance.get<PaginatedResponse<T>>(path, { params, signal });
     if (!Array.isArray(data?.data) || !data.meta) throw new Error('Некорректный ответ списка');
     return data;

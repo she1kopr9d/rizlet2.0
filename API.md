@@ -12,11 +12,25 @@
 | POST /auth/login | 200, идентификатор проверки в data.challenge_token |
 | POST /auth/verify-2fa, POST /auth/refresh | 200, пара токенов в data |
 | GET /auth/me | 200, профиль с полными массивами roles и permissions |
+| GET /profiles/{username} | 200, публичный профиль только с никнеймом; 404 если пользователь не найден |
+| GET /auth/sessions | 200, активные refresh-сессии текущего пользователя |
+| DELETE /auth/sessions/{id} | 204, отзыв своей сессии; access-токен этой сессии также становится недействительным |
 | GET /admin/roles, GET /admin/permissions | 200, страница с meta |
 | GET /admin/roles/{id} | 200, отдельная роль с полным набором кодов прав |
 | POST /admin/roles | 201, созданная роль |
 | GET /admin/users/{id}/roles | 200, объект с user_id и всеми назначенными ролями |
 | DELETE /admin/roles/{id}, POST /auth/logout | 204 |
+
+## Управление пользователями
+
+| Запрос | Право | Результат |
+| --- | --- | --- |
+| GET /admin/users?q=anna&page=1&per_page=20 | users.read | Страница пользователей. Поиск по имени, email или точному ID |
+| GET /admin/users/{id} | users.read | Карточка пользователя |
+| PATCH /admin/users/{id} | users.write | Смена email. Тело запроса содержит поле email |
+| DELETE /admin/users/{id} | users.write | Удаление пользователя с назначениями ролей и refresh-сессиями |
+
+Повторяющийся email и попытка удалить собственный аккаунт возвращают 409. Назначение, снятие и редактирование ролей требуют roles.manage.
 
 ## Страницы
 
@@ -64,3 +78,7 @@ pub async fn list_roles(
 В project/backend выполните `cargo test --locked` и `cargo clippy --locked --all-targets -- -D warnings`. Для теста на MySQL 8 задайте RIZLET_TEST_DATABASE_URL для отдельной тестовой базы с правом создавать временные таблицы и запустите `cargo test --locked -- --include-ignored`. Тест создаёт таблицы только в своём соединении.
 
 В project/frontend выполните `npm run build`, `npm run lint` и `node --test tests/api.test.mjs`. Последняя команда проверена на Node 24 с поддержкой TypeScript.
+
+## Сессии пользователя
+
+`GET /auth/sessions` требует access-токен и возвращает только активные сессии текущего пользователя. Объект содержит `id`, время выдачи и окончания refresh-токена, а также `current` для текущей сессии. `DELETE /auth/sessions/{id}` отзывает токен только если он принадлежит авторизованному пользователю; для чужой или уже неактивной сессии сервер отвечает 404. Отзыв сразу блокирует запросы с access-токеном этой сессии.

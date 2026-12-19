@@ -60,3 +60,11 @@ pub struct MeResponse {
     pub roles: Vec<String>,
     pub permissions: Vec<String>,
 }
+
+#[derive(Serialize)]
+pub struct SessionResponse {
+    pub id: u32,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub expires_at: chrono::DateTime<chrono::Utc>,
+    pub current: bool,
+}

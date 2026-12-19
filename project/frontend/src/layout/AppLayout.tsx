@@ -1,11 +1,14 @@
 // src/app/layout/AppLayout.tsx
 import { useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { LogOut, Menu as MenuIcon, Moon, Sun } from 'lucide-react'
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { LogOut, Menu as MenuIcon, Moon, Sun, Ellipsis, Shield, Settings2, UserRound } from 'lucide-react'
 import { cn } from '../lib/format'
-import { Button, Drawer } from '../components/ui'
+import { Alert, Button, Drawer, IconButton, Loader, Menu, type MenuItem } from '../components/ui'
 import { is_authorized, logout } from '../services/_token_service'
-import { navGroups } from './nav'
+import { navItems } from './nav'
+import { me_api } from '../api/auth/me'
+import { useResource } from '../hooks/useResource'
+import { adminTabs } from '../features/admin/access'
 import { useTheme } from './useTheme'
 import s from './AppLayout.module.css'
 
@@ -21,51 +24,31 @@ function Brand() {
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <nav aria-label="Разделы" className={s.nav}>
-      {navGroups.map((group) => (
-        <div key={group.title} className={s.navGroup}>
-          <p className={s.navLabel}>{group.title}</p>
-          {group.items.map((item) => {
-            const Icon = item.icon
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                onClick={onNavigate}
-                className={({ isActive }) =>
-                  cn(s.navLink, isActive && s.navLinkActive)
-                }
-              >
-                <Icon size={15} />
-                <span>{item.label}</span>
-                {item.hint && <span className={s.navHint}>{item.hint}</span>}
-              </NavLink>
-            )
-          })}
-        </div>
+      {navItems.map(({ to, label, icon: Icon, end }) => (
+        <NavLink key={to} to={to} end={end} onClick={onNavigate}
+          className={({ isActive }) => cn(s.navLink, isActive && s.navLinkActive)}>
+          <Icon size={16} aria-hidden="true" />
+          <span>{label}</span>
+        </NavLink>
       ))}
     </nav>
   )
 }
 
-function useBreadcrumb(): string {
-  const { pathname } = useLocation()
-  for (const group of navGroups) {
-    for (const item of group.items) {
-      const match = item.end
-        ? pathname === item.to
-        : pathname === item.to || pathname.startsWith(item.to + '/')
-      if (match) return item.label
-    }
-  }
-  return 'Страница'
-}
+const loadProfile = (signal: AbortSignal) =>
+  is_authorized() ? me_api(signal) : Promise.resolve(undefined)
 
 export default function AppLayout() {
     const { theme, setTheme } = useTheme()
     const [navOpen, setNavOpen] = useState(false)
     const navigate = useNavigate()
-    const breadcrumb = useBreadcrumb()
+    const location = useLocation()
+    const adminPath = location.pathname === '/admin' || location.pathname.startsWith('/admin/')
+    const settingsPath = location.pathname.startsWith('/settings/')
+    const protectedPath = adminPath || settingsPath || location.pathname === '/profile'
+    const breadcrumb = adminPath ? 'Администрирование' : settingsPath ? 'Настройки' : 'Профиль'
+    const profile = useResource(loadProfile)
+    const showAdmin = adminTabs.some(tab => profile.data?.permissions.includes(tab.permission))
     const authed = is_authorized()
 
     const handleLogout = async () => {
@@ -76,27 +59,38 @@ export default function AppLayout() {
         }
     };
 
+    const profileActions: MenuItem[] = [
+        {
+            label: theme === 'dark' ? 'Светлая тема' : 'Тёмная тема',
+            icon: theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />,
+            onClick: () => setTheme(theme === 'dark' ? 'light' : 'dark'),
+        },
+    ]
+    if (authed) {
+        profileActions.push({ label: 'Профиль', icon: <UserRound size={16} />, onClick: () => navigate('/profile') })
+        profileActions.push({ label: 'Настройки', icon: <Settings2 size={16} />, onClick: () => navigate('/settings/sessions') })
+    }
+    if (authed && showAdmin) {
+        profileActions.push({ label: 'Администрирование', icon: <Shield size={16} />, onClick: () => navigate('/admin') })
+    }
+    if (authed) {
+        profileActions.push({
+            label: 'Выйти',
+            icon: <LogOut size={16} />,
+            onClick: handleLogout,
+            danger: true,
+            separatorBefore: true,
+        })
+    }
+
+    if (!authed && protectedPath) return <Navigate to="/login" replace state={{ from: location }} />
+
     return (
         <div className={s.shell}>
         <aside className={s.sidebar}>
             <Brand />
             <NavList />
 
-            <div className={s.sidebarFoot}>
-            {authed && (
-                <button type="button" className={s.sidebarAction} onClick={handleLogout}>
-                <LogOut size={15} /> Выйти
-                </button>
-            )}
-            <button
-                type="button"
-                className={s.sidebarAction}
-                onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-            >
-                {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
-                {theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}
-            </button>
-            </div>
         </aside>
 
         <div className={s.main}>
@@ -115,22 +109,17 @@ export default function AppLayout() {
             </p>
 
             <div className={s.topbarActions}>
-                {authed && (
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleLogout}
-                    iconLeft={<LogOut size={14} />}
-                >
-                    Выйти
-                </Button>
-                )}
+                <Menu
+                    trigger={<IconButton label="Действия профиля" aria-haspopup="menu"><Ellipsis size={20} /></IconButton>}
+                    items={profileActions}
+                />
             </div>
             </header>
 
             <div className={s.content}>
-            <Outlet />
+            {adminPath && profile.loading ? <div className={s.loading} role="status"><Loader />Загружаем права доступа…</div>
+              : adminPath && profile.error ? <Alert tone="danger" title="Не удалось загрузить права доступа" action={<Button variant="secondary" onClick={profile.reload}>Повторить</Button>}>{profile.error}</Alert>
+              : <Outlet context={profile.data} />}
             </div>
         </div>
 

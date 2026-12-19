@@ -8,7 +8,7 @@ import { Button } from '../../components/ui/Button'
 import { Checkbox } from '../../components/ui/Controls'
 import { Alert } from '../../components/ui/Feedback'
 import { login_request } from '../../services/auth_service'
-import s from './LoginPage.module.css'
+import s from './AuthForm.module.css'
 
 export default function LoginPage() {
   const navigate = useNavigate()

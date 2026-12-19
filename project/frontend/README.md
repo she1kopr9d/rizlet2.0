@@ -1,10 +1,6 @@
 # rizlet UI
 
-Компонентная база в стиле Apple HIG и отдельный стенд для неё.
-Не приложение: без API, роутера, авторизации и бизнес-логики. Только
-интерфейсные примитивы, токены и примеры.
-
-![Стенд компонентов](./screenshots/showcase-desktop.png)
+Фронтенд Rizlet на React и TypeScript. Включает вход, профиль и администрирование на базе общего UI-кита.
 
 ## Запуск
 
@@ -39,15 +35,9 @@ src/
   lib/
     format.ts          cn, initials и форматтеры
 
-  showcase/            стенд: не импортируется в приложение
-    ShowcaseApp.tsx
-    showcase.module.css
-    components/        Demo, CodeBlock, PropTable, Section
-    sections/          разделы стенда
-    data/              демо-данные
+  features/admin/      навигация и управление пользователями
+  features/rbac/       редактирование ролей и справочник прав
 ```
-
-`showcase` можно удалить целиком — на `components/ui` это не повлияет.
 
 ## Как забрать в свой проект
 
@@ -91,7 +81,7 @@ import { Button, Field, Input, ListGroup, ListRow, Badge } from './components/ui
 document.documentElement.dataset.theme = 'dark' // или 'light'
 ```
 
-В стенде переключатель сохраняет выбор в `localStorage` под ключом
+В приложении переключатель сохраняет выбор в `localStorage` под ключом
 `rizlet.ui.theme`. Тема не требует провайдера.
 
 ## Правила

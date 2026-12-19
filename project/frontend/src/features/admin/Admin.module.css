@@ -1,0 +1,38 @@
+.workspace { max-width: 1000px; margin: 0 auto; }
+.heading { display: flex; align-items: center; gap: 16px; padding: 6px 0 24px; }
+.headingIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 15px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.heading h1, .sectionBar h2, .card h3, .dangerCard h3 { margin: 0; }
+.heading h1 { font-size: clamp(23px, 4vw, 32px); line-height: 1.15; }
+.heading p, .sectionBar p, .dangerCard p { margin: 4px 0 0; color: var(--ink-2); font-size: 14px; }
+.tabs { overflow-x: auto; }
+.tabLabel { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.body { margin-top: 24px; }
+.section, .editor { display: grid; gap: 16px; }
+.sectionBar, .dangerCard { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.sectionBar h2 { font-size: 21px; overflow-wrap: anywhere; }
+.search, .formRow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.searchInput { flex: 1 1 180px; min-width: 0; }
+.flexInput { flex: 1 1 230px; min-width: 0; }
+.card, .dangerCard {
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-lg);
+  padding: clamp(14px, 3vw, 22px);
+}
+.dangerCard { border-color: var(--danger-line); }
+.editor { margin-top: 12px; }
+.loading { display: flex; align-items: center; gap: 8px; color: var(--ink-2); }
+.back { width: fit-content; }
+.userLink { display: block; color: inherit; text-decoration: none; }
+.userLink + .userLink { border-top: 1px solid var(--line-soft); }
+.userLink:hover { background: var(--surface-muted); }
+.userLink:focus-visible { outline-offset: -2px; }

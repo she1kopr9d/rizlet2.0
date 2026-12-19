@@ -1,4 +1,3 @@
-/* src/pages/LoginPage.module.css */
 .page {
   min-height: 100dvh;
   display: grid;
@@ -76,6 +75,27 @@
   text-underline-offset: 3px;
 }
 
+.terms {
+  margin: var(--s-5) 0 var(--s-4);
+}
+
+.termsError {
+  margin: var(--s-2) 0 0 26px;
+  font-size: var(--t-xs);
+  line-height: var(--lh-normal);
+  color: var(--danger);
+}
+
+.inlineLink {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.inlineLink:hover {
+  color: var(--accent-hover);
+}
+
 /* ——— Подвал ——— */
 
 .foot {
@@ -120,5 +140,14 @@
 
   .title {
     font-size: var(--t-xl);
+  }
+}
+.registerCard {
+  max-width: 420px;
+}
+
+@media (max-width: 640px) {
+  .registerCard {
+    margin-top: 6vh;
   }
 }

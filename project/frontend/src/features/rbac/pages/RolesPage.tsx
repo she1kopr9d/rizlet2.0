@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Pagination } from '../../../components/ui';
+import { Alert, Button, Dialog, EmptyState, Field, Input, Loader, Pagination, Table, Td, Th, Tr, buttonClass } from '../../../components/ui';
 import { useRoles } from '../hooks/useRoles';
 import s from './Rbac.module.css';
 
 export default function RolesPage() {
   const { data, loading, error, meta, setPage, create, remove, busy, mutationError } = useRoles();
   const [name, setName] = useState('');
+  const [pendingDelete, setPendingDelete] = useState<{ id: number; label: string }>();
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -14,76 +15,77 @@ export default function RolesPage() {
     if (await create({ verbose_name: name.trim() })) setName('');
   };
 
-  const handleDelete = async (id: number, label: string) => {
-    if (!confirm(`Удалить роль «${label}»?`)) return;
-    await remove(id);
-  };
-
-  if (loading) return <p className={s.state}>Загрузка…</p>;
-  if (error) return <p className={s.stateError}>{error}</p>;
+  if (loading) return <div className={s.loading} role="status"><Loader />Загрузка…</div>;
+  if (error) return <Alert tone="danger">{error}</Alert>;
 
   return (
     <section className={s.page}>
       <header className={s.header}>
-        <h1>Роли</h1>
+        <h2>Роли</h2>
         <p className={s.subtitle}>Создание, переименование и удаление ролей</p>
       </header>
 
       <form className={s.inlineForm} onSubmit={handleCreate}>
-        <input
-          className={s.input}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Название новой роли"
-          maxLength={100}
-        />
+        <Field label="Название новой роли" htmlFor="new-role-name" className={s.flexField}>
+          <Input id="new-role-name" value={name} onChange={e => setName(e.target.value)} maxLength={100} />
+        </Field>
         <Button type="submit" disabled={busy || !name.trim()}>
           Создать
         </Button>
       </form>
 
-      {mutationError && <p role="alert" className={s.stateError}>{mutationError}</p>}
-      {data.length === 0 && <p className={s.state}>Ролей пока нет</p>}
-      <table className={s.table}>
+      {!pendingDelete && mutationError && <Alert tone="danger">{mutationError}</Alert>}
+      {data.length === 0 && <EmptyState compact title="Ролей пока нет" />}
+      {data.length > 0 && <Table>
         <thead>
-          <tr>
-            <th>ID</th>
-            <th>Название</th>
-            <th>Права</th>
-            <th />
-          </tr>
+          <Tr>
+            <Th scope="col">ID</Th>
+            <Th scope="col">Название</Th>
+            <Th scope="col">Права</Th>
+            <Th align="right" scope="col">Действия</Th>
+          </Tr>
         </thead>
         <tbody>
           {data.map((role) => (
-            <tr key={role.id}>
-              <td className={s.mono}>{role.id}</td>
-              <td>
-                <Link to={`/rbac/roles/${role.id}`} className={s.link}>
+            <Tr key={role.id}>
+              <Td className={s.mono}>{role.id}</Td>
+              <Td>
+                <Link to={`/admin/roles/${role.id}`} className={s.link}>
                   {role.verbose_name}
                 </Link>
-              </td>
-              <td className={s.mono}>{role.permissions.length}</td>
-              <td className={s.actions}>
-                <Link to={`/rbac/roles/${role.id}`}>
-                  <Button variant="ghost" size="sm">Открыть</Button>
+              </Td>
+              <Td className={s.mono}>{role.permissions.length}</Td>
+              <Td align="right"><div className={s.actions}>
+                <Link className={buttonClass({ variant: "secondary", size: "sm" })} to={`/admin/roles/${role.id}`}>
+                  Открыть
                 </Link>
                 <Button
                   variant="ghost"
                   size="sm"
                   disabled={busy}
-                  onClick={() => handleDelete(role.id, role.verbose_name)}
+                  onClick={() => setPendingDelete({ id: role.id, label: role.verbose_name })}
                 >
                   Удалить
                 </Button>
-              </td>
-            </tr>
+              </div></Td>
+            </Tr>
           ))}
         </tbody>
-      </table>
+      </Table>}
       {meta && meta.total > 0 && (
         <Pagination page={meta.page} pages={meta.total_pages} total={meta.total}
           perPage={meta.per_page} onChange={setPage} />
       )}
+      <Dialog open={Boolean(pendingDelete)} onClose={() => { if (!busy) setPendingDelete(undefined); }}
+        title="Удалить роль?" description={pendingDelete && 'Роль «' + pendingDelete.label + '» будет снята со всех пользователей.'}
+        footer={<>
+          <Button variant="secondary" disabled={busy} onClick={() => setPendingDelete(undefined)}>Отмена</Button>
+          <Button variant="danger" disabled={busy} onClick={async () => {
+            if (pendingDelete && await remove(pendingDelete.id)) setPendingDelete(undefined);
+          }}>Удалить</Button>
+        </>}>
+        {mutationError && <Alert tone="danger">{mutationError}</Alert>}
+      </Dialog>
     </section>
   );
 }

@@ -6,7 +6,7 @@ import { Field, Input, PasswordInput, FieldGroup } from '../../components/ui/Fie
 import { Button } from '../../components/ui/Button'
 import { Checkbox } from '../../components/ui/Controls'
 import { Alert } from '../../components/ui/Feedback'
-import s from './RegisterPage.module.css'
+import s from './AuthForm.module.css'
 import { register_request } from '../../services/auth_service'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -86,7 +86,7 @@ export default function RegisterPage() {
 
   return (
     <main className={s.page}>
-      <div className={s.card}>
+      <div className={`${s.card} ${s.registerCard}`}>
         <header className={s.head}>
           <p className={s.eyebrow}>регистрация</p>
           <h1 className={s.title}>Создать аккаунт</h1>

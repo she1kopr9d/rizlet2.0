@@ -51,7 +51,7 @@ pub async fn require_permission(
     user_id: u32,
     code: &str,
 ) -> Result<(), ServiceError> {
-    let perms = load_permissions_cached(state, user_id).await?;
+    let perms = rbac_repo::load_user_permission_codes(&state.db, user_id).await?;
     if perms.iter().any(|p| p == code) {
         Ok(())
     } else {
