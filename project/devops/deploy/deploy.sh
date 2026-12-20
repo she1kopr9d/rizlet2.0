@@ -5,8 +5,10 @@ state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/rizlet"
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/rizlet"
 repository="$state_dir/repository"
 mkdir -p "$state_dir"
-exec 9>"$state_dir/deploy.lock"
-flock -n 9 || exit 0
+if [[ "${1:-}" != --locked ]]; then
+    # Keep the lock in flock so detached Podman processes cannot inherit it.
+    exec flock --nonblock --close "$state_dir/run.lock" /bin/bash "$0" --locked
+fi
 
 if [[ ! -d "$repository/.git" ]]; then
     git clone --single-branch --branch master \
