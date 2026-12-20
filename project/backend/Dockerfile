@@ -1,4 +1,4 @@
-FROM rust:1.99-slim AS builder
+FROM docker.io/library/rust:1.99-slim AS builder
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -19,7 +19,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     && cargo build --release --locked \
     && install -D /app/target/release/backend /out/backend
 
-FROM debian:trixie-slim AS runtime
+FROM docker.io/library/debian:trixie-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system backend \

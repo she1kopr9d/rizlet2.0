@@ -1,0 +1,8 @@
+[Unit]
+Description=Deploy Rizlet after a successful GitHub Actions build
+
+[Service]
+Type=oneshot
+EnvironmentFile=-%h/.config/rizlet/deploy.env
+ExecStart=/bin/bash %h/.local/lib/rizlet/deploy.sh
+TimeoutStartSec=45min
