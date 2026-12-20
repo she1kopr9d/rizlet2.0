@@ -3,6 +3,8 @@ Description=Deploy Rizlet after a successful GitHub Actions build
 
 [Service]
 Type=oneshot
+# Podman manages container lifetimes after the deploy command exits.
+KillMode=process
 EnvironmentFile=-%h/.config/rizlet/deploy.env
 ExecStart=/bin/bash %h/.local/lib/rizlet/deploy.sh
 TimeoutStartSec=45min
