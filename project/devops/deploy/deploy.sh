@@ -43,7 +43,19 @@ git -C "$repository" checkout --detach "$revision"
 project="$repository/project"
 for component in backend frontend; do
     image="localhost/rizlet-$component:$revision"
-    if ! podman image exists "$image"; then
+    if podman image exists "$image"; then
+        continue
+    fi
+    if [[ "$component" == frontend && -f "$config_dir/frontend.env" ]]; then
+        (
+            umask 077
+            context=$(mktemp -d)
+            trap 'rm -rf "$context"' EXIT
+            git -C "$repository" archive "$revision" project/frontend | tar -xf - -C "$context"
+            cp "$config_dir/frontend.env" "$context/project/frontend/.env.production"
+            podman build --tag "$image" "$context/project/frontend"
+        )
+    else
         podman build --tag "$image" "$project/$component"
     fi
 done
