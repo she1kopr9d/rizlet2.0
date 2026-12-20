@@ -36,3 +36,26 @@
 .userLink + .userLink { border-top: 1px solid var(--line-soft); }
 .userLink:hover { background: var(--surface-muted); }
 .userLink:focus-visible { outline-offset: -2px; }
+
+.grid, .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; }
+.field { display: grid; align-content: start; gap: 6px; min-width: 0; color: var(--ink-2); }
+.field select { width: 100%; min-height: 40px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips span { padding: 4px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); }
+
+.referenceGrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 16px; }
+.referenceCard { display: grid; align-content: start; gap: 14px; min-width: 0; padding: 18px; border: 1px solid var(--line-soft); border-radius: var(--r-lg); background: var(--surface); }
+.referenceHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.referenceHeading h3 { margin: 0; }
+.referenceHeading > span { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.languageList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; max-height: 360px; overflow: auto; }
+.languageRow { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 8px; align-items: baseline; min-width: 0; padding: 5px 0; }
+.languageCode { color: var(--ink-3); font-size: 11px; font-weight: 650; }
+.languageNative { display: none; }
+.tagList { display: flex; flex-wrap: wrap; gap: 8px; }
+.referenceTag { padding: 6px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-size: 13px; }
+.adminCheck { display: flex; align-items: center; gap: 9px; min-height: 40px; }
+.referenceCard .editor { margin-top: 0; }
+.referenceCard .fields { grid-template-columns: minmax(0, 1fr); }
+.referenceCard .editor h3 { font-size: 16px; }
+@media (max-width: 680px) { .referenceGrid { grid-template-columns: minmax(0, 1fr); } .languageList { grid-template-columns: minmax(0, 1fr); } }

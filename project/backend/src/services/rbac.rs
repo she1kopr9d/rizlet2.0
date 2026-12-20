@@ -11,13 +11,13 @@ use std::time::Duration;
 
 const PERM_CACHE_TTL: Duration = Duration::from_secs(300);
 
-fn perms_key(user_id: u32) -> String {
+fn perms_key(user_id: u64) -> String {
     format!("perms:user:{user_id}")
 }
 
 pub async fn load_permissions_cached(
     state: &AppState,
-    user_id: u32,
+    user_id: u64,
 ) -> Result<Vec<String>, ServiceError> {
     let key = perms_key(user_id);
 
@@ -42,13 +42,13 @@ pub async fn load_permissions_cached(
     Ok(perms)
 }
 
-pub async fn invalidate_user_cache(state: &AppState, user_id: u32) {
+pub async fn invalidate_user_cache(state: &AppState, user_id: u64) {
     state.cache.delete(&perms_key(user_id)).await.ok();
 }
 
 pub async fn require_permission(
     state: &AppState,
-    user_id: u32,
+    user_id: u64,
     code: &str,
 ) -> Result<(), ServiceError> {
     let perms = rbac_repo::load_user_permission_codes(&state.db, user_id).await?;
@@ -73,7 +73,7 @@ pub async fn list_permissions(
     Ok(rbac_repo::list_permissions(&state.db, pagination).await?)
 }
 
-pub async fn get_role(state: &AppState, id: u32) -> Result<RoleWithPermissions, ServiceError> {
+pub async fn get_role(state: &AppState, id: u64) -> Result<RoleWithPermissions, ServiceError> {
     let role = rbac_repo::find_role_by_id(&state.db, id)
         .await?
         .ok_or(ServiceError::NotFound)?;
@@ -85,7 +85,7 @@ pub async fn get_role(state: &AppState, id: u32) -> Result<RoleWithPermissions, 
     })
 }
 
-async fn invalidate_role(state: &AppState, role_id: u32) -> Result<(), ServiceError> {
+async fn invalidate_role(state: &AppState, role_id: u64) -> Result<(), ServiceError> {
     for uid in rbac_repo::user_ids_with_role(&state.db, role_id).await? {
         invalidate_user_cache(state, uid).await;
     }
@@ -94,9 +94,9 @@ async fn invalidate_role(state: &AppState, role_id: u32) -> Result<(), ServiceEr
 
 fn validate_name(name: &str) -> Result<&str, ServiceError> {
     let name = name.trim();
-    if name.is_empty() || name.chars().count() > 100 {
+    if name.is_empty() || name.chars().count() > 80 {
         return Err(ServiceError::Validation(
-            "verbose_name: 1-100 символов".into(),
+            "verbose_name: 1-80 символов".into(),
         ));
     }
     Ok(name)
@@ -124,7 +124,7 @@ pub async fn create_role(
 
 pub async fn rename_role(
     state: &AppState,
-    role_id: u32,
+    role_id: u64,
     name: &str,
 ) -> Result<RoleWithPermissions, ServiceError> {
     let name = validate_name(name)?;
@@ -152,7 +152,7 @@ pub async fn rename_role(
     })
 }
 
-pub async fn delete_role(state: &AppState, role_id: u32) -> Result<(), ServiceError> {
+pub async fn delete_role(state: &AppState, role_id: u64) -> Result<(), ServiceError> {
     rbac_repo::find_role_by_id(&state.db, role_id)
         .await?
         .ok_or(ServiceError::NotFound)?;
@@ -169,7 +169,7 @@ pub async fn delete_role(state: &AppState, role_id: u32) -> Result<(), ServiceEr
 
 pub async fn add_role_permissions(
     state: &AppState,
-    role_id: u32,
+    role_id: u64,
     codes: &[String],
 ) -> Result<RoleWithPermissions, ServiceError> {
     let known: std::collections::HashSet<&'static str> = ALL.iter().map(|p| p.code).collect();
@@ -199,7 +199,7 @@ pub async fn add_role_permissions(
 
 pub async fn remove_role_permission(
     state: &AppState,
-    role_id: u32,
+    role_id: u64,
     code: &str,
 ) -> Result<RoleWithPermissions, ServiceError> {
     let role = rbac_repo::find_role_by_id(&state.db, role_id)
@@ -220,8 +220,8 @@ pub async fn remove_role_permission(
 
 pub async fn list_user_roles(
     state: &AppState,
-    user_id: u32,
-) -> Result<Vec<(u32, String)>, ServiceError> {
+    user_id: u64,
+) -> Result<Vec<(u64, String)>, ServiceError> {
     // Проверим, что пользователь существует (иначе 404)
     user_repo::find_by_id(&state.db, user_id)
         .await?
@@ -234,8 +234,8 @@ pub async fn list_user_roles(
 
 pub async fn assign_user_role(
     state: &AppState,
-    user_id: u32,
-    role_id: u32,
+    user_id: u64,
+    role_id: u64,
 ) -> Result<(), ServiceError> {
     user_repo::find_by_id(&state.db, user_id)
         .await?
@@ -251,8 +251,8 @@ pub async fn assign_user_role(
 
 pub async fn unassign_user_role(
     state: &AppState,
-    user_id: u32,
-    role_id: u32,
+    user_id: u64,
+    role_id: u64,
 ) -> Result<(), ServiceError> {
     rbac_repo::unassign_role(&state.db, user_id, role_id).await?;
     invalidate_user_cache(state, user_id).await;

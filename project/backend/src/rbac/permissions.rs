@@ -36,7 +36,17 @@ pub const ROLES_MANAGE: PermissionDef = PermissionDef {
     verbose_name: "Управление ролями и правами",
 };
 
-pub const ALL: &[PermissionDef] = &[USERS_READ, USERS_WRITE, ADMIN_PANEL, ROLES_MANAGE];
+pub const CONTENT_MANAGE: PermissionDef = PermissionDef {
+    code: "content.manage",
+    verbose_name: "Управление учебными материалами",
+};
+
+pub struct ContentManage;
+impl Permission for ContentManage {
+    const CODE: &'static str = CONTENT_MANAGE.code;
+}
+
+pub const ALL: &[PermissionDef] = &[USERS_READ, USERS_WRITE, ADMIN_PANEL, ROLES_MANAGE, CONTENT_MANAGE];
 
 pub trait Permission {
     const CODE: &'static str;
@@ -73,6 +83,7 @@ pub fn validate_registry() -> Result<(), String> {
         <UsersRead as Permission>::CODE,
         <UsersWrite as Permission>::CODE,
         <AdminPanel as Permission>::CODE,
+        <ContentManage as Permission>::CODE,
         <RolesManage as Permission>::CODE,
     ]
     .into_iter()

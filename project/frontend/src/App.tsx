@@ -1,3 +1,9 @@
+import DecksPage, { DeckDetailPage } from './features/decks/DecksPage'
+import LearningPage from './features/learning/LearningPage'
+import { LessonPage, LessonPreviewPage, LearningHistoryPage, ModuleCurriculumPage } from './features/learning/CurriculumPages'
+import LearningUsersPage from './features/admin/LearningUsersPage'
+import MaterialsPage, { MaterialDetailPage } from './features/admin/MaterialsPage'
+import AdminLearningPage from './features/admin/LearningPage'
 import { Routes, Route, Navigate, useParams } from 'react-router-dom'
 
 import LoginPage from './pages/auth/Login'
@@ -23,6 +29,11 @@ function PublicProfileRoute() {
     return <PublicProfilePage key={username} username={username} />
 }
 
+function LessonRoute() {
+    const { lessonId = '0' } = useParams()
+    return <LessonPage key={lessonId} />
+}
+
 function LegacyAdminPath({ section }: { section: 'roles' | 'users' }) {
     const { id } = useParams()
     return <Navigate to={'/admin/' + section + '/' + encodeURIComponent(id ?? '')} replace />
@@ -40,6 +51,14 @@ export default function App() {
                 <Route element={<AppLayout />}>
                     <Route path="/" element={<Navigate to="/profile" replace />} />
                     <Route path="/profile" element={<DashboardPage />} />
+                    <Route path="/decks/mine" element={<DecksPage mode="mine" />} />
+                    <Route path="/decks/browse" element={<DecksPage mode="browse" />} />
+                    <Route path="/progress" element={<LearningPage />} />
+                    <Route path="/learning/modules/:id" element={<ModuleCurriculumPage />} />
+                    <Route path="/learning/modules/:id/history" element={<LearningHistoryPage />} />
+                    <Route path="/learning/lessons/:lessonId/preview" element={<LessonPreviewPage />} />
+                    <Route path="/learning/lessons/:lessonId" element={<LessonRoute />} />
+                    <Route path="/decks/:id" element={<DeckDetailPage />} />
                     <Route path="/settings/sessions" element={<SessionsPage />} />
                     <Route path="/:username" element={<PublicProfileRoute />} />
                     <Route path="/admin" element={<AdminLayout />}>
@@ -48,6 +67,10 @@ export default function App() {
                         <Route path="roles" element={<RolesPage />} />
                         <Route path="roles/:id" element={<RoleDetailPage />} />
                         <Route path="permissions" element={<PermissionsPage />} />
+                        <Route path="materials" element={<MaterialsPage />} />
+                        <Route path="materials/:id" element={<MaterialDetailPage />} />
+                        <Route path="learning" element={<LearningUsersPage />} />
+                        <Route path="learning/:id" element={<AdminLearningPage />} />
                     </Route>
                     <Route path="/rbac/permissions" element={<Navigate to="/admin/permissions" replace />} />
                     <Route path="/rbac/roles" element={<Navigate to="/admin/roles" replace />} />

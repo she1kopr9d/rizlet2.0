@@ -3,6 +3,8 @@ import { get_auth_client } from "../../services/_token_service";
 export interface MeResponse{
     id: number;
     username: string;
+    display_name: string;
+    avatar_asset_id: number | null;
     email: string;
     roles: Array<string>;
     permissions: Array<string>;

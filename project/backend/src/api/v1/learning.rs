@@ -1,0 +1,68 @@
+use axum::{extract::{Path, Query, State}, response::{IntoResponse, Response}, routing::{get, post}, Json, Router};
+use serde::Deserialize;
+use crate::{api::{dto::learning::{LearnerTaskAnswer, ModulePreview, StartModuleInput, StartedModule, SubmitLessonAnswer}, error::ApiError, extractors::CurrentUser, response::{ApiResponse, ApiResult}}, services::learning as study, state::AppState};
+
+#[derive(Deserialize)] struct PreviewQuery { deck_id: u64 }
+
+pub fn routes() -> Router<AppState> {
+    Router::new().route("/modules/preview", get(preview)).route("/modules", get(list_modules).post(start))
+        .route("/modules/{module_id}", get(module))
+        .route("/modules/{module_id}/history", get(history))
+        .route("/lessons/{lesson_id}", get(lesson))
+        .route("/lessons/{lesson_id}/preview", get(lesson_preview))
+        .route("/lessons/{lesson_id}/complete", post(complete_lesson))
+        .route("/lessons/{lesson_id}/tasks/{position}/answer", post(answer))
+}
+
+async fn list_modules(State(state): State<AppState>, user: CurrentUser) -> ApiResult<Vec<crate::api::dto::learning::LearnerModule>> {
+    Ok(ApiResponse::ok(study::learner_modules(&state, user.id).await?))
+}
+
+async fn preview(State(state): State<AppState>, user: CurrentUser, Query(query): Query<PreviewQuery>) -> ApiResult<ModulePreview> {
+    Ok(ApiResponse::ok(study::module_preview(&state, user.id, query.deck_id).await?))
+}
+
+async fn start(State(state): State<AppState>, user: CurrentUser, Json(input): Json<StartModuleInput>) -> Result<(axum::http::StatusCode, ApiResponse<StartedModule>), ApiError> {
+    Ok((axum::http::StatusCode::CREATED, ApiResponse::ok(study::start_module(&state, user.id, input.deck_id).await?)))
+}
+
+async fn module(State(state): State<AppState>, user: CurrentUser, Path(module_id): Path<u64>) -> ApiResult<crate::api::dto::learning::LearnerModule> {
+    Ok(ApiResponse::ok(study::learner_module(&state, user.id, module_id).await?))
+}
+
+async fn history(State(state): State<AppState>, user: CurrentUser, Path(module_id): Path<u64>) -> ApiResult<crate::api::dto::learning::LearningHistory> {
+    Ok(ApiResponse::ok(study::module_history(&state, user.id, module_id).await?))
+}
+
+async fn lesson_preview(State(state): State<AppState>, user: CurrentUser, Path(lesson_id): Path<u64>) -> ApiResult<crate::api::dto::learning::LessonPreview> {
+    Ok(ApiResponse::ok(study::lesson_preview(&state, user.id, lesson_id).await?))
+}
+
+async fn lesson(State(state): State<AppState>, user: CurrentUser, Path(lesson_id): Path<u64>) -> ApiResult<crate::api::dto::learning::LearnerLesson> {
+    Ok(ApiResponse::ok(study::learner_lesson(&state, user.id, lesson_id).await?))
+}
+
+async fn answer(State(state): State<AppState>, user: CurrentUser, Path((lesson_id,position)): Path<(u64,u32)>, Json(input):Json<SubmitLessonAnswer>) -> ApiResult<LearnerTaskAnswer> {
+    let result=study::submit_lesson_answer(&state,user.id,lesson_id,position,input.response_text,input.elapsed_sec).await?;
+    Ok(ApiResponse::ok(LearnerTaskAnswer{correct_answer:result.correct_answer,is_correct:result.is_correct}))
+}
+
+#[derive(Deserialize)]
+struct CompleteQuery {
+    #[serde(default)]
+    include_result: bool,
+}
+
+async fn complete_lesson(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(lesson_id): Path<u64>,
+    Query(query): Query<CompleteQuery>,
+) -> Result<Response, ApiError> {
+    let result = study::complete_lesson(&state, user.id, lesson_id).await?;
+    Ok(if query.include_result {
+        ApiResponse::ok(result).into_response()
+    } else {
+        axum::http::StatusCode::NO_CONTENT.into_response()
+    })
+}

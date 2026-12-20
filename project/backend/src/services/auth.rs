@@ -42,7 +42,7 @@ pub async fn register(
     if username.len() < 3 || username.len() > 50 {
         return Err(ServiceError::Validation("username: 3-50 символов".into()));
     }
-    if !email.contains('@') {
+    if email.len() > 254 || !email.contains('@') {
         return Err(ServiceError::Validation("email невалиден".into()));
     }
     if raw_password.len() < 8 {
@@ -121,16 +121,16 @@ pub async fn verify_email(state: &AppState, token: &str) -> Result<User, Service
         Err(e) => return Err(ServiceError::Internal(e.to_string())),
     };
 
-    match crate::repositories::rbac_repo::find_role_by_name(&state.db, "user").await {
+    match crate::repositories::rbac_repo::find_role_by_name(&state.db, "Пользователь").await {
         Ok(Some(role)) => {
             if let Err(e) = crate::repositories::rbac_repo::assign_role(
                 &state.db, user.id, role.id
             ).await {
-                tracing::warn!(?e, user_id = user.id, "Не удалось назначить роль 'user'");
+                tracing::warn!(?e, user_id = user.id, "Не удалось назначить роль 'Пользователь'");
             }
         }
-        Ok(None) => tracing::warn!("Роль 'user' не найдена в БД"),
-        Err(e) => tracing::warn!(?e, "Ошибка поиска роли 'user'"),
+        Ok(None) => tracing::warn!("Роль 'Пользователь' не найдена в БД"),
+        Err(e) => tracing::warn!(?e, "Ошибка поиска роли 'Пользователь'"),
     }
 
     cleanup_pending(state, token, &pending).await;
@@ -227,7 +227,7 @@ pub async fn verify_2fa(
     let user_id_str = state.cache.get(&format!("2fa:{challenge}")).await
         .map_err(|e| ServiceError::Internal(e.to_string()))?
         .ok_or(ServiceError::Unauthorized)?;
-    let user_id: u32 = user_id_str.parse()
+    let user_id: u64 = user_id_str.parse()
         .map_err(|_| ServiceError::Internal("bad user_id".into()))?;
 
     state.cache.delete(&code_key).await.ok();
@@ -275,15 +275,15 @@ pub async fn logout(state: &AppState, refresh_in: &str) -> Result<(), ServiceErr
 
 pub async fn sessions(
     state: &AppState,
-    user_id: u32,
+    user_id: u64,
 ) -> Result<Vec<crate::models::refresh_token::ActiveRefreshSession>, ServiceError> {
     Ok(refresh_token_repo::list_active_for_user(&state.db, user_id).await?)
 }
 
 pub async fn revoke_session(
     state: &AppState,
-    user_id: u32,
-    session_id: u32,
+    user_id: u64,
+    session_id: u64,
 ) -> Result<(), ServiceError> {
     if refresh_token_repo::revoke_session(&state.db, user_id, session_id).await? {
         Ok(())
@@ -292,7 +292,7 @@ pub async fn revoke_session(
     }
 }
 
-pub async fn me(state: &AppState, user_id: u32) -> Result<User, ServiceError> {
+pub async fn me(state: &AppState, user_id: u64) -> Result<User, ServiceError> {
     user_repo::find_by_id(&state.db, user_id).await?
         .ok_or(ServiceError::NotFound)
 }

@@ -11,8 +11,8 @@ use crate::services::{error::ServiceError, jwt, rbac};
 use crate::state::AppState;
 
 pub struct CurrentUser {
-    pub id: u32,
-    pub session_id: Option<u32>,
+    pub id: u64,
+    pub session_id: Option<u64>,
 }
 
 impl FromRequestParts<AppState> for CurrentUser {
@@ -31,7 +31,7 @@ impl FromRequestParts<AppState> for CurrentUser {
             .strip_prefix("Bearer ")
             .ok_or(ServiceError::Unauthorized)?;
         let claims = jwt::decode_access(token, &state.config.jwt.secret)?;
-        let id: u32 = claims.sub.parse().map_err(|_| ServiceError::Unauthorized)?;
+        let id: u64 = claims.sub.parse().map_err(|_| ServiceError::Unauthorized)?;
         let session_id = claims.sid.ok_or(ServiceError::Unauthorized)?;
         if !refresh_token_repo::is_active(&state.db, id, session_id).await? {
             return Err(ServiceError::Unauthorized.into());
@@ -41,7 +41,7 @@ impl FromRequestParts<AppState> for CurrentUser {
 }
 
 pub struct Requires<P: Permission> {
-    pub user_id: u32,
+    pub user_id: u64,
     _marker: PhantomData<P>,
 }
 

@@ -1220,6 +1220,11 @@ button.chip.chipSelected:hover {
   animation: popIn var(--dur-2) var(--ease-out);
 }
 
+.menuAbove {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
 .menuStart {
   left: 0;
 }

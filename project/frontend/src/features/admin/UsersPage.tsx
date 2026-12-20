@@ -1,3 +1,4 @@
+import { avatarUrl } from '../../api/profiles'
 import { useCallback, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Users } from 'lucide-react';
@@ -30,7 +31,7 @@ function Results({ query }: { query: string }) {
             search: query ? new URLSearchParams({ q: query }).toString() : '',
           }} className={s.userLink}>
             <ListRow
-              leading={<Avatar name={user.username} size={36} />}
+              leading={<Avatar src={avatarUrl(user.avatar_asset_id)} name={user.display_name} size={36} />}
               title={user.username}
               subtitle={user.email}
               meta={<>ID {user.id} · {date.format(new Date(user.created_at))}</>}

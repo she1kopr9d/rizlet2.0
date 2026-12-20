@@ -117,7 +117,7 @@ pub async fn sessions(
 pub async fn revoke_session(
     State(state): State<AppState>,
     user: CurrentUser,
-    axum::extract::Path(id): axum::extract::Path<u32>,
+    axum::extract::Path(id): axum::extract::Path<u64>,
 ) -> Result<StatusCode, ApiError> {
     auth_service::revoke_session(&state, user.id, id).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -130,6 +130,8 @@ pub async fn me(State(state): State<AppState>, user: CurrentUser) -> ApiResult<M
 
     Ok(ApiResponse::ok(MeResponse {
         id: db_user.id,
+        display_name: db_user.display_name,
+        avatar_asset_id: db_user.avatar_asset_id,
         username: db_user.username,
         email: db_user.email,
         roles,

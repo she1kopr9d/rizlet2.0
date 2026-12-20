@@ -27,7 +27,7 @@ export default function RolesPage() {
 
       <form className={s.inlineForm} onSubmit={handleCreate}>
         <Field label="Название новой роли" htmlFor="new-role-name" className={s.flexField}>
-          <Input id="new-role-name" value={name} onChange={e => setName(e.target.value)} maxLength={100} />
+          <Input id="new-role-name" value={name} onChange={e => setName(e.target.value)} maxLength={80} />
         </Field>
         <Button type="submit" disabled={busy || !name.trim()}>
           Создать

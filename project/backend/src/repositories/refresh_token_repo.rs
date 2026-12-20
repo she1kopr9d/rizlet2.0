@@ -5,10 +5,10 @@ use crate::models::refresh_token::ActiveRefreshSession;
 
 pub async fn insert(
     pool: &MySqlPool,
-    token_hash: &str,
-    user_id: u32,
+    token_hash: &[u8],
+    user_id: u64,
     expires_at: DateTime<Utc>,
-) -> sqlx::Result<u32> {
+) -> sqlx::Result<u64> {
     let result = sqlx::query(
         "INSERT INTO refresh_tokens (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
     )
@@ -17,48 +17,50 @@ pub async fn insert(
     .bind(expires_at)
     .execute(pool)
     .await?;
-    Ok(result.last_insert_id() as u32)
+    Ok(result.last_insert_id())
 }
 
 pub async fn find_active(
     pool: &MySqlPool,
-    token_hash: &str,
-) -> sqlx::Result<Option<(u32, DateTime<Utc>)>> {
-    sqlx::query_as::<_, (u32, DateTime<Utc>)>(
+    token_hash: &[u8],
+) -> sqlx::Result<Option<(u64, DateTime<Utc>)>> {
+    sqlx::query_as::<_, (u64, DateTime<Utc>)>(
         "SELECT user_id, expires_at FROM refresh_tokens
-         WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > NOW()",
+         WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > NOW(3)",
     )
     .bind(token_hash)
     .fetch_optional(pool)
     .await
 }
 
-pub async fn revoke(pool: &MySqlPool, token_hash: &str) -> sqlx::Result<()> {
-    sqlx::query("UPDATE refresh_tokens SET revoked_at = NOW() WHERE token_hash = ? AND revoked_at IS NULL")
-        .bind(token_hash)
-        .execute(pool)
-        .await?;
+pub async fn revoke(pool: &MySqlPool, token_hash: &[u8]) -> sqlx::Result<()> {
+    sqlx::query(
+        "UPDATE refresh_tokens SET revoked_at = NOW(3) WHERE token_hash = ? AND revoked_at IS NULL",
+    )
+    .bind(token_hash)
+    .execute(pool)
+    .await?;
     Ok(())
 }
 
 pub async fn list_active_for_user(
     pool: &MySqlPool,
-    user_id: u32,
+    user_id: u64,
 ) -> sqlx::Result<Vec<ActiveRefreshSession>> {
     sqlx::query_as::<_, ActiveRefreshSession>(
-        "SELECT id, created_at, expires_at FROM refresh_tokens
-         WHERE user_id = ? AND revoked_at IS NULL AND expires_at > NOW()
-         ORDER BY created_at DESC, id DESC",
+        "SELECT token_id AS id, created_at, expires_at FROM refresh_tokens
+         WHERE user_id = ? AND revoked_at IS NULL AND expires_at > NOW(3)
+         ORDER BY created_at DESC, token_id DESC",
     )
     .bind(user_id)
     .fetch_all(pool)
     .await
 }
 
-pub async fn revoke_session(pool: &MySqlPool, user_id: u32, session_id: u32) -> sqlx::Result<bool> {
+pub async fn revoke_session(pool: &MySqlPool, user_id: u64, session_id: u64) -> sqlx::Result<bool> {
     let result = sqlx::query(
-        "UPDATE refresh_tokens SET revoked_at = NOW()
-         WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > NOW()",
+        "UPDATE refresh_tokens SET revoked_at = NOW(3)
+         WHERE token_id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > NOW(3)",
     )
     .bind(session_id)
     .bind(user_id)
@@ -67,10 +69,10 @@ pub async fn revoke_session(pool: &MySqlPool, user_id: u32, session_id: u32) -> 
     Ok(result.rows_affected() == 1)
 }
 
-pub async fn is_active(pool: &MySqlPool, user_id: u32, session_id: u32) -> sqlx::Result<bool> {
-    let exists: Option<(u32,)> = sqlx::query_as(
-        "SELECT id FROM refresh_tokens
-         WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > NOW()",
+pub async fn is_active(pool: &MySqlPool, user_id: u64, session_id: u64) -> sqlx::Result<bool> {
+    let exists: Option<(u64,)> = sqlx::query_as(
+        "SELECT token_id FROM refresh_tokens
+         WHERE token_id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > NOW(3)",
     )
     .bind(session_id)
     .bind(user_id)

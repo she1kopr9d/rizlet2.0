@@ -1,0 +1,129 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
+sql() { mysql --default-character-set=utf8mb4 -h "${MYSQL_HOST:-mysql}" -uroot -N -B "$@"; }
+[ "$MYSQL_DATABASE" = rizlet_db ] || { echo 'Expected MYSQL_DATABASE=rizlet_db' >&2; exit 1; }
+count=$(sql -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='rizlet_db'")
+if [ "$count" = 6 ] && [ "$(sql -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='rizlet_db' AND table_name='users' AND column_name='id'")" = 1 ]; then
+    # Keep the original data outside the application account's grants.
+    sql rizlet_db <<'SQL'
+CREATE DATABASE rizlet_legacy;
+CREATE TABLE rizlet_legacy.migration (done BOOLEAN PRIMARY KEY);
+RENAME TABLE users TO rizlet_legacy.users,
+             roles TO rizlet_legacy.roles,
+             permissions TO rizlet_legacy.permissions,
+             user_roles TO rizlet_legacy.user_roles,
+             role_permissions TO rizlet_legacy.role_permissions,
+             refresh_tokens TO rizlet_legacy.refresh_tokens;
+SQL
+    count=0
+fi
+if [ "$count" = 0 ]; then
+    # The MySQL image already created the empty schema.
+    sed 's/^CREATE DATABASE rizlet_db$/ALTER DATABASE rizlet_db/' rizlet.sql | sql
+    count=25
+fi
+if [ "$count" = 24 ]; then
+    sql rizlet_db <<'SQL'
+CREATE TABLE lesson_completions (
+  user_id BIGINT UNSIGNED NOT NULL,
+  lesson_id BIGINT UNSIGNED NOT NULL,
+  completed_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (user_id, lesson_id),
+  CONSTRAINT fk_lesson_completions_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_lesson_completions_lesson_id FOREIGN KEY (lesson_id) REFERENCES lessons (lesson_id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+SQL
+fi
+[ "$(sql -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='rizlet_db'")" = 25 ] &&
+[ "$(sql -e "SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema='rizlet_db'")" = 5 ] ||
+    { echo 'Incomplete or unknown Rizlet schema. Check the database before continuing.' >&2; exit 1; }
+if [ "$(sql -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='rizlet_legacy' AND table_name='migration'")" = 1 ] &&
+   [ "$(sql -e 'SELECT COUNT(*) FROM rizlet_legacy.migration')" = 0 ]; then
+    sql rizlet_db < import_v1.sql
+fi
+sql rizlet_db <<'SQL'
+SET @has_avg_time_snapshot = (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='rizlet_db' AND table_name='modules' AND column_name='avg_time_sec');
+SET @snapshot_sql = IF(@has_avg_time_snapshot=0, 'ALTER TABLE modules ADD COLUMN avg_time_sec DECIMAL(10,3) NOT NULL DEFAULT 20.000 AFTER title', 'SELECT 1');
+PREPARE snapshot_stmt FROM @snapshot_sql;
+EXECUTE snapshot_stmt;
+DEALLOCATE PREPARE snapshot_stmt;
+SET @has_time_factor_snapshot = (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='rizlet_db' AND table_name='modules' AND column_name='time_factor');
+SET @time_factor_sql = IF(@has_time_factor_snapshot=0, 'ALTER TABLE modules ADD COLUMN time_factor DECIMAL(10,3) NOT NULL DEFAULT 9.000 AFTER avg_time_sec', 'SELECT 1');
+PREPARE time_factor_stmt FROM @time_factor_sql;
+EXECUTE time_factor_stmt;
+DEALLOCATE PREPARE time_factor_stmt;
+SQL
+sql rizlet_db <<'SQL'
+INSERT INTO languages(code,name,native_name) VALUES
+    ('ar','Арабский','العربية'),
+    ('bg','Болгарский','български'),
+    ('bn','Бенгальский','বাংলা'),
+    ('cs','Чешский','čeština'),
+    ('da','Датский','dansk'),
+    ('de','Немецкий','Deutsch'),
+    ('el','Греческий','Ελληνικά'),
+    ('en','Английский','English'),
+    ('es','Испанский','español'),
+    ('et','Эстонский','eesti'),
+    ('fa','Персидский','فارسی'),
+    ('fi','Финский','suomi'),
+    ('fr','Французский','français'),
+    ('he','Иврит','עברית'),
+    ('hi','Хинди','हिन्दी'),
+    ('hr','Хорватский','hrvatski'),
+    ('hu','Венгерский','magyar'),
+    ('id','Индонезийский','Indonesia'),
+    ('it','Итальянский','italiano'),
+    ('ja','Японский','日本語'),
+    ('ko','Корейский','한국어'),
+    ('la','Латинский','Latina'),
+    ('lt','Литовский','lietuvių'),
+    ('lv','Латышский','latviešu'),
+    ('ms','Малайский','Bahasa Melayu'),
+    ('nl','Нидерландский','Nederlands'),
+    ('no','Норвежский','norsk'),
+    ('pl','Польский','polski'),
+    ('pt','Португальский','português'),
+    ('ro','Румынский','română'),
+    ('ru','Русский','русский'),
+    ('sk','Словацкий','slovenčina'),
+    ('sl','Словенский','slovenščina'),
+    ('sr','Сербский','српски'),
+    ('sv','Шведский','svenska'),
+    ('th','Тайский','ไทย'),
+    ('tr','Турецкий','Türkçe'),
+    ('uk','Украинский','українська'),
+    ('ur','Урду','اردو'),
+    ('vi','Вьетнамский','Tiếng Việt'),
+    ('zh','Китайский','中文'),
+    ('af','Африкаанс','Afrikaans'),
+    ('am','Амхарский','አማርኛ'),
+    ('az','Азербайджанский','azərbaycan dili'),
+    ('be','Белорусский','беларуская'),
+    ('bs','Боснийский','bosanski'),
+    ('ca','Каталанский','català'),
+    ('cy','Валлийский','Cymraeg'),
+    ('eu','Баскский','euskara'),
+    ('gl','Галисийский','galego'),
+    ('hy','Армянский','Հայերեն'),
+    ('ka','Грузинский','ქართული'),
+    ('kk','Казахский','қазақ тілі'),
+    ('ky','Киргизский','кыргызча'),
+    ('mk','Македонский','македонски'),
+    ('mn','Монгольский','монгол'),
+    ('sw','Суахили','Kiswahili'),
+    ('uz','Узбекский','oʻzbekcha')
+AS incoming
+ON DUPLICATE KEY UPDATE name=incoming.name,native_name=incoming.native_name;
+SQL
+sql rizlet_db <<'SQL'
+INSERT INTO roles(name) SELECT 'Пользователь'
+WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name='Пользователь');
+UPDATE user_roles ur
+JOIN roles old_role ON old_role.role_id=ur.role_id AND old_role.name='user'
+JOIN roles user_role ON user_role.name='Пользователь'
+SET ur.role_id=user_role.role_id;
+DELETE FROM roles WHERE name='user';
+SQL

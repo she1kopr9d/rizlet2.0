@@ -13,7 +13,8 @@
   position: sticky;
   top: 0;
   height: 100dvh;
-  overflow-y: auto;
+  min-height: 100dvh;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   gap: var(--s-5);
@@ -51,6 +52,16 @@
   text-transform: uppercase;
 }
 
+.sidebarContext {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -18px 8px 0;
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+}
+.sidebarContext strong { color: var(--ink-2); font-weight: 600; }
+
 .nav {
   display: flex;
   flex-direction: column;
@@ -82,6 +93,16 @@
   color: var(--ink);
 }
 
+.sidebarFooter { margin-top: auto; padding-top: var(--s-4); border-top: 1px solid var(--line); }
+.sidebarAccount { display: flex; align-items: center; gap: 4px; }
+.sidebarMenu { flex: none; }
+.accountIdentity { min-width: 0; flex: 1; display: flex; align-items: center; gap: 10px; padding: 4px 0; color: var(--ink); text-decoration: none; }
+.accountIdentity:hover .accountName { color: var(--accent-ink); }
+.accountMenuButton { flex: none; }
+.accountName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-sm); font-weight: 600; }
+.accountPlaceholder { width: 34px; height: 34px; display: grid; place-items: center; flex: none; border-radius: 50%; color: var(--ink-2); background: var(--fill); }
+.drawerContent { min-height: 100%; display: flex; flex-direction: column; gap: var(--s-5); }
+
 /* ——— Main + topbar ——— */
 
 .main {
@@ -94,7 +115,7 @@
   position: sticky;
   top: 0;
   z-index: var(--z-topbar, 30);
-  display: flex;
+  display: none;
   align-items: center;
   gap: var(--s-3);
   height: var(--topbar, 52px);
@@ -134,13 +155,6 @@
   font-weight: 600;
 }
 
-.topbarActions {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-}
-
 .content {
   flex: 1;
   width: 100%;
@@ -165,6 +179,7 @@
   }
 
   .topbar {
+    display: flex;
     padding: 0 var(--s-4);
   }
 

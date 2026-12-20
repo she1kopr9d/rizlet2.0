@@ -1,0 +1,28 @@
+import { get_auth_client } from '../../services/_token_service'
+import type { Deck } from '../decks/api'
+export type { Deck } from '../decks/api'
+export type ModulePreview={deck_id:number;deck_title:string;meaning_count:number;iterations:number;avg_time_sec:number;max_answer_seconds:number;pass_threshold:number;estimated_seconds:number;lesson_sizes:number[];exam_size:number}
+export type StartedModule=ModulePreview&{module_id:number}
+export type LearnerLessonSummary={lesson_id:number;position:number;task_count:number;completed:boolean;is_available:boolean}
+export type LearnerModule={module_id:number;title:string;lessons:LearnerLessonSummary[]}
+export type ExerciseType='write_target_to_source'|'write_source_to_target'|'choice_target_to_source'|'choice_source_to_target'|'listen_target'
+export type LearnerTask={position:number;block_id:number;term:string;exercise_type:ExerciseType;prompt:string;audio_text:string|null;choices:string[]}
+export type LearnerLesson={module_id:number;module_title:string;source_code:string;target_code:string;lesson_id:number;position:number;lesson_count:number;completed:boolean;answered_positions:number[];tasks:LearnerTask[]}
+export type LessonPreview={module_id:number;module_title:string;lesson_id:number;position:number;lesson_count:number;source_code:string;target_code:string;words:{term:string;translation:string}[]}
+export type LearningHistory={module_id:number;sessions:{session_id:number;lesson_position:number;started_at:string;finished_at:string|null;answers:{sequence_no:number;term:string;response_text:string|null;correct_answer:string;is_correct:boolean;elapsed_sec:number;quality:number;weight_used:number}[]}[]}
+export type LearnerTaskAnswer={correct_answer:string;is_correct:boolean;elapsed_sec?:number;quality?:number;weight_used?:number}
+export async function listDecks(signal?:AbortSignal){return(await get_auth_client()).getPage<Deck>('/decks/mine',{page:1,per_page:100},signal)}
+export async function preview(deck_id:number,signal?:AbortSignal){return(await get_auth_client()).get<ModulePreview>('/learning/modules/preview',{params:{deck_id},signal})}
+export async function start(deck_id:number){return(await get_auth_client()).post<StartedModule>('/learning/modules',{deck_id})}
+export async function module(module_id:number,signal?:AbortSignal){return(await get_auth_client()).get<LearnerModule>(`/learning/modules/${module_id}`,{signal})}
+export async function modules(signal?:AbortSignal){return(await get_auth_client()).get<LearnerModule[]>('/learning/modules',{signal})}
+export async function lesson(lesson_id:number,signal?:AbortSignal){return(await get_auth_client()).get<LearnerLesson>(`/learning/lessons/${lesson_id}`,{signal})}
+export async function lessonPreview(lesson_id:number,signal?:AbortSignal){return(await get_auth_client()).get<LessonPreview>(`/learning/lessons/${lesson_id}/preview`,{signal})}
+export async function history(module_id:number,signal?:AbortSignal){return(await get_auth_client()).get<LearningHistory>(`/learning/modules/${module_id}/history`,{signal})}
+export async function answer(lesson_id:number,position:number,response_text:string,elapsed_sec:number,isAdmin:boolean){const path=isAdmin?`/admin/learning/lessons/${lesson_id}/tasks/${position}/answer`:`/learning/lessons/${lesson_id}/tasks/${position}/answer`;return(await get_auth_client()).post<LearnerTaskAnswer>(path,{response_text,elapsed_sec})}
+export type LessonResult = {correct: number; incorrect: number}
+
+export async function completeLesson(lessonId: number) {
+  const client = await get_auth_client()
+  return client.post<LessonResult>(`/learning/lessons/${lessonId}/complete?include_result=true`)
+}

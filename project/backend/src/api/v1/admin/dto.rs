@@ -17,17 +17,17 @@ pub struct AddRolePermissionsPayload {
 
 #[derive(Deserialize)]
 pub struct AssignUserRolePayload {
-    pub role_id: u32,
+    pub role_id: u64,
 }
 
 #[derive(Serialize)]
 pub struct UserRolesResponse {
-    pub user_id: u32,
+    pub user_id: u64,
     pub roles: Vec<RoleBrief>,
 }
 
 #[derive(Serialize)]
 pub struct RoleBrief {
-    pub id: u32,
+    pub id: u64,
     pub verbose_name: String,
 }

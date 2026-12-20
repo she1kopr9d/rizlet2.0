@@ -44,7 +44,7 @@ export default function RoleDetailPage() {
       {mutationError && <Alert tone="danger">{mutationError}</Alert>}
       <form className={s.inlineForm} onSubmit={handleRename}>
         <Field label="Название роли" htmlFor="role-name" className={s.flexField}>
-          <Input id="role-name" value={name} onChange={e => setDraft({ id: roleId, name: e.target.value })} maxLength={100} />
+          <Input id="role-name" value={name} onChange={e => setDraft({ id: roleId, name: e.target.value })} maxLength={80} />
         </Field>
         <Button type="submit" disabled={busy || !name.trim() || name.trim() === role.verbose_name}>
           Переименовать

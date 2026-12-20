@@ -4,6 +4,8 @@ import { get_auth_client } from '../../services/_token_service';
 export interface AdminUser {
   id: number;
   username: string;
+  display_name: string;
+  avatar_asset_id: number | null;
   email: string;
   created_at: string;
 }

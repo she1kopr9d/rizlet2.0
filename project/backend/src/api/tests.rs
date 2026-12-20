@@ -111,9 +111,9 @@ async fn mysql_pagination() {
         .await
         .unwrap();
     for sql in [
-        "CREATE TEMPORARY TABLE roles (id INT UNSIGNED PRIMARY KEY, verbose_name VARCHAR(100) NOT NULL)",
-        "CREATE TEMPORARY TABLE permissions (id INT UNSIGNED PRIMARY KEY, code VARCHAR(50) NOT NULL, verbose_name VARCHAR(255) NOT NULL)",
-        "CREATE TEMPORARY TABLE role_permissions (role_id INT UNSIGNED, permission_id INT UNSIGNED)",
+        "CREATE TEMPORARY TABLE roles (role_id BIGINT UNSIGNED PRIMARY KEY, name VARCHAR(80))",
+        "CREATE TEMPORARY TABLE permissions (permission_id BIGINT UNSIGNED PRIMARY KEY, code VARCHAR(80), name VARCHAR(120))",
+        "CREATE TEMPORARY TABLE role_permissions (role_id BIGINT UNSIGNED, permission_id BIGINT UNSIGNED)",
     ] {
         sqlx::query(sql).execute(&pool).await.unwrap();
     }
@@ -122,9 +122,9 @@ async fn mysql_pagination() {
     assert_eq!(empty.meta.total_pages, 0);
     assert!(!empty.meta.has_next && !empty.meta.has_prev);
     for sql in [
-        "INSERT INTO roles VALUES (1,'admin'), (2,'user')",
+        "INSERT INTO roles VALUES (1,'admin'), (2,'Пользователь')",
         "INSERT INTO permissions VALUES (1,'users.read','Read'), (2,'roles.manage','Roles')",
-        "INSERT INTO role_permissions VALUES (1,1), (1,2)",
+        "INSERT INTO role_permissions(role_id,permission_id) VALUES (1,1), (1,2)",
     ] {
         sqlx::query(sql).execute(&pool).await.unwrap();
     }
@@ -165,15 +165,28 @@ async fn mysql_admin_users() {
         .connect(&url)
         .await
         .unwrap();
+    assert_eq!(
+        sqlx::query_scalar::<_, String>("SELECT DATABASE()")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        "rizlet_test"
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM users")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        0,
+        "use a fresh test schema"
+    );
     for sql in [
-        "CREATE TEMPORARY TABLE users (id INT UNSIGNED PRIMARY KEY, username VARCHAR(100), email VARCHAR(255) UNIQUE, password_hash VARCHAR(255), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
-        "CREATE TEMPORARY TABLE permissions (id INT UNSIGNED PRIMARY KEY, code VARCHAR(50))",
-        "CREATE TEMPORARY TABLE role_permissions (role_id INT UNSIGNED, permission_id INT UNSIGNED)",
-        "CREATE TEMPORARY TABLE user_roles (user_id INT UNSIGNED, role_id INT UNSIGNED)",
-        "INSERT INTO users (id, username, email, password_hash) VALUES (1,'alice','alice@example.com','test'),(2,'bob','bob@example.com','test'),(3,'robert','robert@example.com','test')",
-        "INSERT INTO permissions VALUES (1,'users.read'),(2,'users.write')",
-        "INSERT INTO role_permissions VALUES (1,1),(1,2),(2,1)",
-        "INSERT INTO user_roles VALUES (1,1),(2,2)",
+        "INSERT INTO roles(role_id,name) VALUES (1,'admin'), (2,'Пользователь')",
+        "INSERT INTO users (user_id, username, display_name, email, password_hash) VALUES (1,'alice','Alice','alice@example.com','test'),(2,'bob','Bob','bob@example.com','test'),(3,'robert','Robert','robert@example.com','test')",
+        "INSERT INTO permissions VALUES (1,'users.read','Read'),(2,'users.write','Write'),(3,'admin.panel','Admin'),(4,'content.manage','Content')",
+        "INSERT INTO role_permissions(role_id,permission_id) VALUES (1,1),(1,2),(1,3),(1,4),(2,1),(2,3)",
+        "INSERT INTO user_roles(user_id,role_id) VALUES (1,1),(2,2)",
+        "INSERT INTO refresh_tokens(token_id,user_id,token_hash,expires_at) SELECT user_id,user_id,random_bytes(32),now()+interval 1 day FROM users",
     ] {
         sqlx::query(sql).execute(&pool).await.unwrap();
     }
@@ -207,10 +220,12 @@ async fn mysql_admin_users() {
         mailer,
         cache: Arc::new(InMemoryCache::new()),
     };
+    check_registration(&state).await;
+    check_profile(&state, &secret).await;
     let app = crate::api::v1::router().with_state(state);
     let send = |actor, method: &'static str, path: &'static str, payload: serde_json::Value| {
         let app = app.clone();
-        let token = jwt::encode_access(actor, 1, &secret, 60).unwrap();
+        let token = jwt::encode_access(actor, actor, &secret, 60).unwrap();
         async move {
             let req = Request::builder()
                 .method(method)
@@ -228,7 +243,131 @@ async fn mysql_admin_users() {
             )
         }
     };
-    let (status, page) = send(1, "GET", "/admin/users?q=BO&per_page=1", Value::Null).await;
+    assert_eq!(send(3, "GET", "/admin/catalog", Value::Null).await.0, 403);
+    assert_eq!(
+        send(3, "GET", "/admin/learning/users/1", Value::Null)
+            .await
+            .0,
+        403
+    );
+    for sql in [
+        "INSERT INTO languages(code,name,native_name) VALUES ('en','English','English'),('ru','Russian','Русский')",
+    ] {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    }
+    assert_eq!(
+        send(
+            1,
+            "PUT",
+            "/admin/catalog/tags",
+            json!({"slug":"basics","name":"Basics"})
+        )
+        .await
+        .0,
+        204
+    );
+    let (status, deck) = send(1, "POST", "/admin/decks", json!({"owner_id":1,"title":"Test","source_code":"en","target_code":"ru","is_public":false})).await;
+    assert_eq!(status, 201);
+    assert_eq!(deck["data"], 1);
+    assert_eq!(
+        send(
+            1,
+            "POST",
+            "/admin/decks/1/cards",
+            json!({"term":"word","translation":"слово"})
+        )
+        .await
+        .0,
+        204
+    );
+    assert_eq!(
+        send(1, "PUT", "/admin/decks/1/tags/basics", Value::Null)
+            .await
+            .0,
+        204
+    );
+    assert_eq!(
+        send(1, "PUT", "/admin/decks/1/tags/basics", Value::Null)
+            .await
+            .0,
+        204
+    );
+    let (status, details) = send(1, "GET", "/admin/decks/1", Value::Null).await;
+    assert_eq!(status, 200);
+    assert_eq!(details["data"]["cards"][0]["translation"], "слово");
+    assert_eq!(details["data"]["tags"][0]["slug"], "basics");
+    assert_eq!(send(1, "PUT", "/decks/1", json!({"title":"Edited","source_code":"en","target_code":"ru","is_public":true})).await.0, 204);
+    let (status, deck) = send(1, "GET", "/decks/1", Value::Null).await;
+    assert_eq!(status, 200);
+    assert_eq!(deck["data"]["deck"]["title"], "Edited");
+    assert_eq!(send(2, "PUT", "/decks/1", json!({"title":"Not mine","source_code":"en","target_code":"ru","is_public":true})).await.0, 404);
+    let stats = json!({"exam_streak":2,"max_exam_streak":3,"day_streak":0,"max_day_streak":0,"skips_left":1,"last_activity_date":null});
+    assert_eq!(
+        send(2, "PUT", "/admin/learning/users/2/stats", stats.clone())
+            .await
+            .0,
+        403
+    );
+    assert_eq!(
+        send(1, "PUT", "/admin/learning/users/2/stats", stats)
+            .await
+            .0,
+        200
+    );
+    assert_eq!(send(1, "PUT", "/admin/learning/users/2/settings", json!({"avg_time_sec":"15.25","time_factor":"9","iterations":6,"pass_threshold":"0.825"})).await.0, 200);
+    let (status, learner) = send(1, "GET", "/admin/learning/users/2", Value::Null).await;
+    assert_eq!(status, 200);
+    assert_eq!(learner["data"]["stats"]["exam_streak"], 2);
+    assert_eq!(learner["data"]["settings"]["pass_threshold"], "0.8250");
+    for sql in [
+        "INSERT INTO modules(module_id,user_id,position,title,avg_time_sec,time_factor,iterations) VALUES (1,2,1,'Intro',20,9,6)",
+        "INSERT INTO module_decks(module_id,deck_id) VALUES (1,1)",
+        "INSERT INTO lessons(lesson_id,module_id,position) VALUES (1,1,1),(2,1,2),(3,1,3)",
+        "INSERT INTO lesson_tasks(lesson_id,position,block_id) VALUES (1,1,2),(2,1,2),(3,1,2)",
+        "INSERT INTO study_sessions(session_id,user_id,lesson_id) VALUES (1,2,1)",
+        "INSERT INTO answers(session_id,sequence_no,block_id,response_text,elapsed_sec,is_correct,quality,weight_used) VALUES (1,1,2,'слово',4,1,5,1)",
+        "INSERT INTO block_progress(user_id,block_id,state,current_weight) VALUES (2,2,'LEARNING',1)",
+    ] {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    }
+    let (status, module) = send(1, "GET", "/admin/learning/modules/1", Value::Null).await;
+    assert_eq!(status, 200);
+    assert_eq!(module["data"]["exam"]["pass_threshold"], "0.8250");
+    assert_eq!(module["data"]["tasks"][0]["block_id"], 2);
+    let (status, plans) = send(2, "GET", "/learning/modules", Value::Null).await;
+    assert_eq!(status, 200);
+    assert_eq!(plans["data"][0]["lessons"][0]["task_count"], 1);
+    assert_eq!(plans["data"][0]["lessons"][0]["is_available"], true);
+    assert_eq!(plans["data"][0]["lessons"][1]["is_available"], false);
+    assert_eq!(send(2, "GET", "/learning/lessons/2", Value::Null).await.0, 404);
+    assert_eq!(send(2, "POST", "/learning/lessons/2/complete", Value::Null).await.0, 409);
+    assert_eq!(send(2, "POST", "/learning/lessons/1/complete", Value::Null).await.0, 204);
+    let (status, lesson) = send(2, "GET", "/learning/lessons/1", Value::Null).await;
+    assert_eq!(status, 200);
+    assert_eq!(lesson["data"]["tasks"][0]["term"], "word");
+    assert!(lesson["data"]["tasks"][0].get("translation").is_none());
+    let (status, answer) = send(2, "GET", "/learning/lessons/1/tasks/1/answer", Value::Null).await;
+    assert_eq!(status, 200);
+    assert_eq!(answer["data"]["translation"], "слово");
+    assert_eq!(send(1, "GET", "/learning/lessons/1", Value::Null).await.0, 404);
+    assert_eq!(send(1, "GET", "/learning/lessons/1/tasks/1/answer", Value::Null).await.0, 404);
+    assert_eq!(send(2, "GET", "/learning/lessons/2", Value::Null).await.0, 200);
+    assert_eq!(send(2, "POST", "/learning/lessons/3/complete", Value::Null).await.0, 409);
+    assert_eq!(send(2, "POST", "/learning/lessons/2/complete", Value::Null).await.0, 204);
+    assert_eq!(send(2, "GET", "/learning/lessons/3", Value::Null).await.0, 200);
+    let (status, answers) = send(1, "GET", "/admin/learning/sessions/1/answers", Value::Null).await;
+    assert_eq!(status, 200);
+    assert_eq!(answers["data"][0]["response_text"], "слово");
+    assert_eq!(
+        send(3, "GET", "/admin/learning/sessions/1/answers", Value::Null)
+            .await
+            .0,
+        403
+    );
+    let (status, learner) = send(1, "GET", "/admin/learning/users/2", Value::Null).await;
+    assert_eq!(status, 200);
+    assert_eq!(learner["data"]["progress"][0]["state"], "LEARNING");
+    let (status, page) = send(1, "GET", "/admin/users?q=bob&per_page=1", Value::Null).await;
     assert_eq!(status, 200);
     assert_eq!(page["meta"]["total"], 1);
     assert_eq!(page["data"][0]["id"], 2);
@@ -277,4 +416,145 @@ async fn mysql_admin_users() {
     );
     assert_eq!(send(1, "GET", "/admin/users/3", Value::Null).await.0, 404);
     pool.close().await;
+}
+
+async fn check_profile(state: &crate::state::AppState, secret: &str) {
+    use crate::{
+        repositories::{rbac_repo, refresh_token_repo, user_repo},
+        services::{auth, jwt, tokens},
+    };
+    let db = &state.db;
+    let user = user_repo::insert(db, "avatar_test", "test@example.org", "test")
+        .await
+        .unwrap();
+    let role = rbac_repo::create_role(db, "avatar_role").await.unwrap();
+    rbac_repo::assign_role(db, user.id, role).await.unwrap();
+    rbac_repo::add_role_permissions(db, role, &["users.read".into()])
+        .await
+        .unwrap();
+    rbac_repo::rename_role(db, role, "photo").await.unwrap();
+    let refresh = tokens::generate_refresh();
+    let sid = refresh_token_repo::insert(
+        db,
+        &tokens::hash_refresh(&refresh),
+        user.id,
+        chrono::Utc::now() + chrono::Duration::days(1),
+    )
+    .await
+    .unwrap();
+    let app = crate::api::v1::router().with_state(state.clone());
+    let request = |method: &'static str, path: String, data: Vec<u8>| {
+        let token = jwt::encode_access(user.id, sid, secret, 60).unwrap();
+        let req = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("authorization", format!("Bearer {token}"))
+            .body(Body::from(data))
+            .unwrap();
+        app.clone().oneshot(req)
+    };
+    let path = "/auth/me/avatar";
+    let mut image = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(8, 8)
+        .write_to(&mut image, image::ImageFormat::Png)
+        .unwrap();
+    let mut last = None;
+    for _ in 0..2 {
+        let res = request("PUT", path.into(), image.get_ref().clone())
+            .await
+            .unwrap();
+        assert_eq!(res.status(), 200);
+        let profile = user_repo::find_public_profile(db, "avatar_test")
+            .await
+            .unwrap()
+            .unwrap();
+        let asset = profile.avatar_asset_id.unwrap();
+        let url = format!("/profiles/avatars/{asset}");
+        let res = request("GET", url.clone(), vec![]).await.unwrap();
+        assert_eq!(res.status(), 200);
+        assert_eq!(res.headers()["content-type"], "image/png");
+        if let Some(old) = last {
+            assert_eq!(request("GET", old, vec![]).await.unwrap().status(), 404);
+        }
+        last = Some(url);
+    }
+    assert_eq!(
+        request("PUT", path.into(), vec![1]).await.unwrap().status(),
+        422
+    );
+    assert_eq!(
+        request("PUT", path.into(), vec![0; 2097153])
+            .await
+            .unwrap()
+            .status(),
+        413
+    );
+    for route in ["/auth/me", "/auth/sessions", "/profiles/avatar_test"] {
+        assert_eq!(
+            request("GET", route.into(), vec![]).await.unwrap().status(),
+            200
+        );
+    }
+    assert_eq!(
+        request("DELETE", path.into(), vec![])
+            .await
+            .unwrap()
+            .status(),
+        204
+    );
+    assert_eq!(
+        request("GET", last.unwrap(), vec![])
+            .await
+            .unwrap()
+            .status(),
+        404
+    );
+    let next = auth::refresh(state, &refresh).await.unwrap();
+    assert!(auth::refresh(state, &refresh).await.is_err());
+    auth::logout(state, &next.refresh_token).await.unwrap();
+    rbac_repo::delete_role(db, role).await.unwrap();
+    assert!(user_repo::delete(db, user.id).await.unwrap());
+}
+
+async fn check_registration(state: &crate::state::AppState) {
+    use crate::{
+        repositories::{rbac_repo, user_repo},
+        services::auth,
+    };
+    // The test mailer renders both messages without sending them to SMTP.
+    let email = "registration@example.org";
+    auth::register(state, "new_user", email, "test-password")
+        .await
+        .unwrap();
+    let token = state
+        .cache
+        .get(&format!("pending_email:{email}"))
+        .await
+        .unwrap()
+        .unwrap();
+    let user = auth::verify_email(state, &token).await.unwrap();
+    assert_eq!(user.display_name, "new_user");
+    assert_eq!(user.avatar_asset_id, None);
+    assert_eq!(
+        rbac_repo::load_user_role_names(&state.db, user.id)
+            .await
+            .unwrap(),
+        ["Пользователь"]
+    );
+    for identifier in [email, "new_user"] {
+        let challenge = auth::login(state, identifier, "test-password")
+            .await
+            .unwrap();
+        let code = state
+            .cache
+            .get(&format!("2fa_code:{challenge}"))
+            .await
+            .unwrap()
+            .unwrap();
+        let pair = auth::verify_2fa(state, &challenge, &code).await.unwrap();
+        assert!(auth::verify_2fa(state, &challenge, &code).await.is_err());
+        assert_eq!(auth::sessions(state, user.id).await.unwrap().len(), 1);
+        auth::logout(state, &pair.refresh_token).await.unwrap();
+    }
+    assert!(user_repo::delete(&state.db, user.id).await.unwrap());
 }

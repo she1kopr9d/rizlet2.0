@@ -121,6 +121,7 @@ export default function RegisterPage() {
             <Field label="Email" htmlFor="reg-email" error={emailError}>
               <Input
                 id="reg-email"
+                maxLength={254}
                 name="email"
                 type="email"
                 inputMode="email"

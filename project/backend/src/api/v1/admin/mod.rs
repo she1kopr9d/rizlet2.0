@@ -1,3 +1,4 @@
+mod administration;
 pub mod dto;
 pub mod handlers;
 mod users;
@@ -9,7 +10,7 @@ use axum::{
 };
 
 pub fn routes() -> Router<AppState> {
-    Router::new()
+    Router::new().merge(administration::routes())
         .route("/users", get(users::list))
         .route(
             "/users/{id}",

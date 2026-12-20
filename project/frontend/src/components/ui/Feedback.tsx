@@ -134,6 +134,7 @@ export function Chip({
 }
 
 export function Avatar({
+  src,
   name,
   hue = 210,
   size = 32,
@@ -142,6 +143,7 @@ export function Avatar({
   style,
 }: {
   name: string
+  src?: string
   hue?: number
   size?: number
   subtitle?: string
@@ -163,7 +165,7 @@ export function Avatar({
       title={subtitle ?? name}
       aria-hidden={false}
     >
-      {initials(name)}
+      {src ? <img src={src} width={size} height={size} alt={name} style={{ borderRadius: "50%", objectFit: "cover" }} /> : initials(name)}
     </span>
   )
 }

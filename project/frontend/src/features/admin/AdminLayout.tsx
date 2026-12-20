@@ -8,7 +8,7 @@ export default function AdminLayout() {
   const profile = useSessionProfile();
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const tabs = adminTabs.filter(tab => profile?.permissions.includes(tab.permission));
+  const tabs = adminTabs.filter(tab => profile?.permissions.includes(tab.permission) && (!tab.additionalPermission || profile.permissions.includes(tab.additionalPermission)));
   if (pathname === '/admin' && tabs.length) return <Navigate to={tabs[0].to} replace />;
 
   const active = tabs.find(tab => pathname === tab.to || pathname.startsWith(tab.to + '/'));
@@ -16,7 +16,7 @@ export default function AdminLayout() {
     <main className={s.workspace}>
       <header className={s.heading}>
         <span className={s.headingIcon}><Shield size={23} /></span>
-        <div><h1>Администрирование</h1><p>Пользователи, роли и права доступа</p></div>
+        <div><h1>Администрирование</h1><p>Пользователи, материалы и обучение</p></div>
       </header>
       {!!tabs.length && (
         <Tabs

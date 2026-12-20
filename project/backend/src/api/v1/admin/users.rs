@@ -44,7 +44,7 @@ pub async fn list(
 pub async fn get(
     State(state): State<AppState>,
     _: Requires<UsersRead>,
-    Path(id): Path<u32>,
+    Path(id): Path<u64>,
 ) -> ApiResult<AdminUser> {
     Ok(ApiResponse::ok(users::get(&state, id).await?))
 }
@@ -52,7 +52,7 @@ pub async fn get(
 pub async fn update_email(
     State(state): State<AppState>,
     _: Requires<UsersWrite>,
-    Path(id): Path<u32>,
+    Path(id): Path<u64>,
     Json(body): Json<UpdateEmail>,
 ) -> ApiResult<AdminUser> {
     Ok(ApiResponse::ok(
@@ -63,7 +63,7 @@ pub async fn update_email(
 pub async fn delete(
     State(state): State<AppState>,
     actor: Requires<UsersWrite>,
-    Path(id): Path<u32>,
+    Path(id): Path<u64>,
 ) -> Result<StatusCode, ApiError> {
     users::delete(&state, actor.user_id, id).await?;
     Ok(StatusCode::NO_CONTENT)

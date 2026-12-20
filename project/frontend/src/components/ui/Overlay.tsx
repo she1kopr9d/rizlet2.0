@@ -211,12 +211,14 @@ export function Menu({
   trigger,
   items,
   align = 'end',
+  placement = 'below',
   width = 220,
   className,
 }: {
   trigger: ReactNode
   items: MenuItem[]
   align?: 'start' | 'end'
+  placement?: 'above' | 'below'
   width?: number
   className?: string
 }) {
@@ -243,7 +245,7 @@ export function Menu({
         {trigger}
       </div>
       {open && (
-        <div className={cn(s.menu, align === 'start' ? s.menuStart : s.menuEnd)} style={{ width }} role="menu">
+        <div className={cn(s.menu, align === 'start' ? s.menuStart : s.menuEnd, placement === 'above' && s.menuAbove)} style={{ width }} role="menu">
           {items.map((item, i) => (
             <div key={`${item.label}-${i}`}>
               {item.separatorBefore && <div className={s.menuSeparator} />}

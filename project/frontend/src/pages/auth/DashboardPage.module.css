@@ -15,3 +15,16 @@
   line-height: var(--lh-tight);
   overflow-wrap: anywhere;
 }
+
+.profile {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-4);
+  max-width: 100%;
+  padding: var(--s-6);
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-radius: 20px;
+}
+.actions { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.hint { color: var(--ink-2); }

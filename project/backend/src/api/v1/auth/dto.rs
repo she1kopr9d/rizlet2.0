@@ -54,7 +54,9 @@ pub struct MessageResponse {
 
 #[derive(Serialize)]
 pub struct MeResponse {
-    pub id: u32,
+    pub id: u64,
+    pub display_name: String,
+    pub avatar_asset_id: Option<u64>,
     pub username: String,
     pub email: String,
     pub roles: Vec<String>,
@@ -63,7 +65,7 @@ pub struct MeResponse {
 
 #[derive(Serialize)]
 pub struct SessionResponse {
-    pub id: u32,
+    pub id: u64,
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub expires_at: chrono::DateTime<chrono::Utc>,
     pub current: bool,

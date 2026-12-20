@@ -1,3 +1,5 @@
+import { avatarUrl } from '../../api/profiles'
+import { Avatar } from '../../components/ui'
 import { useCallback, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Alert, Button, Dialog, Field, Input, Loader, buttonClass } from '../../components/ui';
@@ -20,7 +22,7 @@ function UserEditor({ user, back }: { user: AdminUser; back: string }) {
   const self = profile?.id === user.id;
   return (
     <section className={s.section}>
-      <header className={s.sectionBar}><div><h2>{user.username}</h2><p>Пользователь №{user.id}</p></div></header>
+      <header className={s.sectionBar}><div><Avatar src={avatarUrl(user.avatar_asset_id)} name={user.display_name} size={48} /><h2>{user.username}</h2><p>Пользователь №{user.id}</p></div></header>
       <div className={s.card}>
         <h3>Электронная почта</h3>
         <form className={s.editor} onSubmit={event => {
@@ -35,7 +37,7 @@ function UserEditor({ user, back }: { user: AdminUser; back: string }) {
         }}>
           <Field label="Email для входа и кодов подтверждения" htmlFor="account-email" error={edit.mutationError}>
             <div className={s.formRow}>
-              <Input className={s.flexInput} id="account-email" type="email" required maxLength={255}
+              <Input className={s.flexInput} id="account-email" type="email" required maxLength={254}
                 value={email} readOnly={!canWrite} invalid={Boolean(edit.mutationError)}
                 onChange={event => { setEmail(event.target.value); setSaved(false); }} />
               {canWrite && <Button type="submit" loading={edit.busy}
@@ -45,6 +47,8 @@ function UserEditor({ user, back }: { user: AdminUser; back: string }) {
           {saved && <Alert tone="success" title="Email обновлён" />}
         </form>
       </div>
+      {profile?.permissions.includes('admin.panel') &&
+        <Link className={buttonClass({ variant: 'secondary' })} to={'/admin/learning/' + user.id}>Учебные данные</Link>}
       {profile?.permissions.includes('roles.manage') && <div className={s.card}><UserRolesPage embedded /></div>}
       {canWrite && !self && <div className={s.dangerCard}>
         <div><h3>Удаление аккаунта</h3><p>Аккаунт, его роли и сессии будут удалены.</p></div>

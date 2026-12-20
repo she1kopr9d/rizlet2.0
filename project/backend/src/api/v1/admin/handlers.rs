@@ -36,7 +36,7 @@ pub async fn list_roles(
 pub async fn get_role(
     State(state): State<AppState>,
     _: Requires<RolesManage>,
-    Path(id): Path<u32>,
+    Path(id): Path<u64>,
 ) -> ApiResult<RoleWithPermissions> {
     Ok(ApiResponse::ok(rbac::get_role(&state, id).await?))
 }
@@ -55,7 +55,7 @@ pub async fn create_role(
 pub async fn rename_role(
     State(state): State<AppState>,
     _: Requires<RolesManage>,
-    Path(role_id): Path<u32>,
+    Path(role_id): Path<u64>,
     Json(p): Json<RenameRolePayload>,
 ) -> ApiResult<RoleWithPermissions> {
     Ok(ApiResponse::ok(
@@ -66,7 +66,7 @@ pub async fn rename_role(
 pub async fn delete_role(
     State(state): State<AppState>,
     _: Requires<RolesManage>,
-    Path(role_id): Path<u32>,
+    Path(role_id): Path<u64>,
 ) -> Result<StatusCode, ApiError> {
     rbac::delete_role(&state, role_id).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -75,7 +75,7 @@ pub async fn delete_role(
 pub async fn add_role_permissions(
     State(state): State<AppState>,
     _: Requires<RolesManage>,
-    Path(role_id): Path<u32>,
+    Path(role_id): Path<u64>,
     Json(p): Json<AddRolePermissionsPayload>,
 ) -> ApiResult<RoleWithPermissions> {
     Ok(ApiResponse::ok(
@@ -86,7 +86,7 @@ pub async fn add_role_permissions(
 pub async fn remove_role_permission(
     State(state): State<AppState>,
     _: Requires<RolesManage>,
-    Path((role_id, code)): Path<(u32, String)>,
+    Path((role_id, code)): Path<(u64, String)>,
 ) -> ApiResult<RoleWithPermissions> {
     Ok(ApiResponse::ok(
         rbac::remove_role_permission(&state, role_id, &code).await?,
@@ -96,7 +96,7 @@ pub async fn remove_role_permission(
 pub async fn list_user_roles(
     State(state): State<AppState>,
     _: Requires<RolesManage>,
-    Path(user_id): Path<u32>,
+    Path(user_id): Path<u64>,
 ) -> ApiResult<UserRolesResponse> {
     let roles = rbac::list_user_roles(&state, user_id).await?;
     Ok(ApiResponse::ok(UserRolesResponse {
@@ -114,7 +114,7 @@ pub async fn list_user_roles(
 pub async fn assign_user_role(
     State(state): State<AppState>,
     _: Requires<RolesManage>,
-    Path(user_id): Path<u32>,
+    Path(user_id): Path<u64>,
     Json(p): Json<AssignUserRolePayload>,
 ) -> Result<StatusCode, ApiError> {
     rbac::assign_user_role(&state, user_id, p.role_id).await?;
@@ -124,7 +124,7 @@ pub async fn assign_user_role(
 pub async fn unassign_user_role(
     State(state): State<AppState>,
     _: Requires<RolesManage>,
-    Path((user_id, role_id)): Path<(u32, u32)>,
+    Path((user_id, role_id)): Path<(u64, u64)>,
 ) -> Result<StatusCode, ApiError> {
     rbac::unassign_user_role(&state, user_id, role_id).await?;
     Ok(StatusCode::NO_CONTENT)
