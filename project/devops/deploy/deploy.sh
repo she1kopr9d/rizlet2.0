@@ -25,12 +25,15 @@ if [[ "$revision" == "$previous" ]]; then
 fi
 
 runs_url=https://api.github.com/repos/she1kopr9d/rizlet2.0/actions/workflows/ci.yml/runs
-if ! curl --fail --silent --show-error --max-time 20 \
-    "$runs_url?branch=master&event=push&head_sha=$revision&per_page=1" |
-    python3 -c 'import json, sys
+# Poll a fresh response so an earlier queued result cannot outlive the CI run.
+runs=$(curl --fail --silent --show-error --max-time 20 --header 'Cache-Control: no-cache' \
+    "$runs_url?branch=master&event=push&head_sha=$revision&per_page=1&_=$(date +%s)")
+ci_status=$(python3 -c 'import json, sys
 runs = json.load(sys.stdin)["workflow_runs"]
-sys.exit(not any(run["head_sha"] == sys.argv[1] and run["conclusion"] == "success" for run in runs))' "$revision"; then
-    echo "Waiting for successful CI for $revision"
+run = next((run for run in runs if run["head_sha"] == sys.argv[1]), None)
+print((run["conclusion"] or run["status"]) if run else "no run found")' "$revision" <<< "$runs")
+if [[ "$ci_status" != success ]]; then
+    echo "Waiting for successful CI for $revision (GitHub reports: $ci_status)"
     exit 0
 fi
 
