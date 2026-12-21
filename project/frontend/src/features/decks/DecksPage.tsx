@@ -26,7 +26,7 @@ export default function DecksPage({mode}:{mode:'mine'|'browse'}){
  const activeFilters=Number(Boolean(source))+Number(Boolean(target))+Number(Boolean(tag))+Number(sort!=='new')
  return <main className={s.page}>
   <header className={s.header}><div><span className={s.eyebrow}>{mode==='mine'?'ВАША БИБЛИОТЕКА':'ПУБЛИЧНАЯ КОЛЛЕКЦИЯ'}</span><h1>{mode==='mine'?'Мои словари':'Каталог словарей'}</h1><p>{mode==='mine'?'Ваши словари и подписки':'Поиск словарей по языку и теме'}</p></div><div className={s.headerIcon}>{mode==='mine'?<BookOpen/>:<Compass/>}</div></header>
-  <nav className={s.tabs}><Link className={mode==='mine'?s.active:''} to="/decks/mine">Мои словари</Link><Link className={mode==='browse'?s.active:''} to="/decks/browse">Каталог</Link></nav>
+  <nav className={s.tabs}><Link className={mode==='mine'?s.active:''} to="/decks/mine">Мои словари</Link><Link to="/decks/words">Мои слова</Link><Link className={mode==='browse'?s.active:''} to="/decks/browse">Каталог</Link></nav>
   {mode==='mine'&&<div className={s.actionRow}><p>Собственные и скопированные словари, а также ваши подписки</p><Button variant="primary" iconLeft={<Plus size={16}/>} onClick={()=>setShowCreate(x=>!x)}>Создать словарь</Button></div>}
   {showCreate&&cats.data&&<CreateDeck languages={cats.data.languages} cancel={()=>setShowCreate(false)} done={id=>navigate(`/decks/${id}`)}/>}
   {mode==='browse'&&<section className={s.searchArea}>

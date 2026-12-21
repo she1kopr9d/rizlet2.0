@@ -1,5 +1,6 @@
 import { Suspense, lazy } from 'react'
 import DecksPage, { DeckDetailPage } from './features/decks/DecksPage'
+import WordsPage from './features/decks/WordsPage'
 import LearningPage from './features/learning/LearningPage'
 import ExamPage from './features/learning/ExamPage'
 import ReviewPage from './features/learning/ReviewPage'
@@ -64,6 +65,7 @@ export default function App() {
                     <Route path="/" element={<Navigate to="/profile" replace />} />
                     <Route path="/profile" element={<DashboardPage />} />
                     <Route path="/decks/mine" element={<DecksPage mode="mine" />} />
+                    <Route path="/decks/words" element={<WordsPage />} />
                     <Route path="/decks/browse" element={<DecksPage mode="browse" />} />
                     <Route path="/progress" element={<LearningPage />} />
                     <Route path="/learning/modules/:id" element={<ModuleCurriculumPage />} />
