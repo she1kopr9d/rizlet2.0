@@ -63,7 +63,7 @@ export default function App() {
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/2fa" element={<TwoFactorPage />} />
                 <Route element={<AppLayout />}>
-                    <Route path="/" element={<Navigate to="/profile" replace />} />
+                    <Route path="/" element={<Navigate to="/decks/browse" replace />} />
                     <Route path="/profile" element={<DashboardPage />} />
                     <Route path="/decks/mine" element={<DecksPage mode="mine" />} />
                     <Route path="/decks/words" element={<WordsPage />} />
@@ -81,8 +81,6 @@ export default function App() {
                     <Route path="/admin" element={<AdminLayout />}>
                         <Route path="users" element={<UsersPage />} />
                         <Route path="build-info" element={<BuildInfoPage />} />
-                        <Route path="analytics" element={<AnalyticsPage />} />
-                        <Route path="analytics/users/:id" element={<AnalyticsUserPage />} />
                         <Route path="testing" element={<TestToolsPage />} />
                         <Route path="users/:id" element={<UserDetailPage />} />
                         <Route path="roles" element={<RolesPage />} />
@@ -93,6 +91,8 @@ export default function App() {
                         <Route path="learning" element={<LearningUsersPage />} />
                         <Route path="learning/:id" element={<AdminLearningPage />} />
                     </Route>
+                    <Route path="/admin/analytics" element={<AnalyticsPage />} />
+                    <Route path="/admin/analytics/users/:id" element={<AnalyticsUserPage />} />
                     <Route path="/rbac/permissions" element={<Navigate to="/admin/permissions" replace />} />
                     <Route path="/rbac/roles" element={<Navigate to="/admin/roles" replace />} />
                     <Route path="/rbac/roles/:id" element={<LegacyAdminPath section="roles" />} />

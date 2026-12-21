@@ -108,7 +108,7 @@ pub async fn overview(pool: &MySqlPool, days: u32) -> sqlx::Result<Overview> {
                 JOIN answers a ON a.session_id=ss.session_id WHERE a.answered_at >= ?),
             (SELECT COUNT(*) FROM users WHERE created_at >= ?),
             COUNT(a.session_id),
-            COALESCE(SUM(a.is_correct), 0),
+            CAST(COALESCE(SUM(a.is_correct), 0) AS SIGNED),
             COUNT(DISTINCT ss.session_id),
             AVG(CAST(a.elapsed_sec AS DOUBLE)),
             AVG(CASE WHEN a.is_correct THEN CAST(a.elapsed_sec AS DOUBLE) END),
@@ -132,7 +132,7 @@ pub async fn overview(pool: &MySqlPool, days: u32) -> sqlx::Result<Overview> {
     let daily = sqlx::query_as::<_, DailyOverview>(
         "SELECT DATE(a.answered_at) AS date,
                 COUNT(*) AS answers,
-                COALESCE(SUM(a.is_correct), 0) AS correct,
+                CAST(COALESCE(SUM(a.is_correct), 0) AS SIGNED) AS correct,
                 AVG(CAST(a.elapsed_sec AS DOUBLE)) AS average_answer_seconds,
                 AVG(CASE WHEN a.is_correct THEN CAST(a.elapsed_sec AS DOUBLE) END) AS correct_answer_seconds,
                 AVG(CASE WHEN NOT a.is_correct THEN CAST(a.elapsed_sec AS DOUBLE) END) AS incorrect_answer_seconds,
@@ -176,7 +176,7 @@ pub async fn users(
     let items = sqlx::query_as::<_, UserSummary>(
         "SELECT u.user_id AS id, u.username, u.display_name, u.created_at,
                 COUNT(a.session_id) AS answers,
-                COALESCE(SUM(a.is_correct), 0) AS correct,
+                CAST(COALESCE(SUM(a.is_correct), 0) AS SIGNED) AS correct,
                 COUNT(DISTINCT a.session_id) AS sessions,
                 AVG(CAST(a.elapsed_sec AS DOUBLE)) AS average_answer_seconds,
                 AVG(CASE WHEN a.is_correct THEN CAST(a.elapsed_sec AS DOUBLE) END) AS correct_answer_seconds,
@@ -202,7 +202,7 @@ pub async fn user(pool: &MySqlPool, user_id: u64, days: u32) -> sqlx::Result<Opt
     let user = sqlx::query_as::<_, UserSummary>(
         "SELECT u.user_id AS id, u.username, u.display_name, u.created_at,
                 COUNT(a.session_id) AS answers,
-                COALESCE(SUM(a.is_correct), 0) AS correct,
+                CAST(COALESCE(SUM(a.is_correct), 0) AS SIGNED) AS correct,
                 COUNT(DISTINCT a.session_id) AS sessions,
                 AVG(CAST(a.elapsed_sec AS DOUBLE)) AS average_answer_seconds,
                 AVG(CASE WHEN a.is_correct THEN CAST(a.elapsed_sec AS DOUBLE) END) AS correct_answer_seconds,
@@ -223,7 +223,7 @@ pub async fn user(pool: &MySqlPool, user_id: u64, days: u32) -> sqlx::Result<Opt
     let daily = sqlx::query_as::<_, UserDaily>(
         "SELECT DATE(a.answered_at) AS date,
                 COUNT(*) AS answers,
-                COALESCE(SUM(a.is_correct), 0) AS correct,
+                CAST(COALESCE(SUM(a.is_correct), 0) AS SIGNED) AS correct,
                 AVG(CAST(a.elapsed_sec AS DOUBLE)) AS average_answer_seconds,
                 AVG(CASE WHEN a.is_correct THEN CAST(a.elapsed_sec AS DOUBLE) END) AS correct_answer_seconds,
                 AVG(CASE WHEN NOT a.is_correct THEN CAST(a.elapsed_sec AS DOUBLE) END) AS incorrect_answer_seconds,
@@ -246,7 +246,7 @@ pub async fn user(pool: &MySqlPool, user_id: u64, days: u32) -> sqlx::Result<Opt
                           ORDER BY card_block.position LIMIT 1),
                          CONCAT('Карточка #', b.card_id)) AS label,
                 COUNT(*) AS attempts,
-                SUM(NOT a.is_correct) AS errors,
+                CAST(SUM(NOT a.is_correct) AS SIGNED) AS errors,
                 AVG(CAST(a.elapsed_sec AS DOUBLE)) AS average_answer_seconds
          FROM answers a
          JOIN study_sessions ss ON ss.session_id=a.session_id

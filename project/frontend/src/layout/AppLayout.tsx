@@ -1,15 +1,14 @@
 // src/app/layout/AppLayout.tsx
 import { useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { LogOut, Menu as MenuIcon, Moon, Sun, Ellipsis, Shield, Settings2, UserRound } from 'lucide-react'
+import { LogOut, Menu as MenuIcon, Moon, Sun, Ellipsis, Settings2, UserRound, ChevronDown } from 'lucide-react'
 import { cn } from '../lib/format'
 import { Alert, Avatar, Button, Drawer, IconButton, Loader, Menu, type MenuItem } from '../components/ui'
 import { is_authorized, logout } from '../services/_token_service'
-import { navItems } from './nav'
+import { adminItem, analyticsItem, catalogItem, navGroups } from './nav'
 import { me_api } from '../api/auth/me'
 import { avatarUrl } from '../api/profiles'
 import { useResource } from '../hooks/useResource'
-import { adminTabs } from '../features/admin/access'
 import { useTheme } from './useTheme'
 import s from './AppLayout.module.css'
 
@@ -22,18 +21,44 @@ function Brand() {
   )
 }
 
-function NavList({ onNavigate }: { onNavigate?: () => void }) {
+function NavList({ onNavigate, permissions = [] }: { onNavigate?: () => void; permissions?: string[] }) {
+    const showAdmin = permissions.some(permission => ['admin.panel', 'users.read', 'roles.manage'].includes(permission))
+    const showAnalytics = permissions.includes('analytics.view')
   return (
     <nav aria-label="Разделы" className={s.nav}>
-      {navItems.map(({ to, label, icon: Icon, end }) => (
-        <NavLink key={to} to={to} end={end} onClick={onNavigate}
-          className={({ isActive }) => cn(s.navLink, isActive && s.navLinkActive)}>
-          <Icon size={16} aria-hidden="true" />
-          <span>{label}</span>
-        </NavLink>
-      ))}
+      <NavLink to={catalogItem.to} end={catalogItem.end} onClick={onNavigate}
+        className={({ isActive }) => cn(s.navLink, isActive && s.navLinkActive)}>
+        <catalogItem.icon size={16} aria-hidden="true" /><span>{catalogItem.label}</span>
+      </NavLink>
+      {navGroups.map(group => <NavGroup key={group.label} group={group} onNavigate={onNavigate} />)}
+      {showAdmin && <NavLink to={adminItem.to} onClick={onNavigate}
+        className={({ isActive }) => cn(s.navLink, isActive && s.navLinkActive)}>
+        <adminItem.icon size={16} aria-hidden="true" /><span>{adminItem.label}</span>
+      </NavLink>}
+      {showAnalytics && <NavLink to={analyticsItem.to} onClick={onNavigate}
+        className={({ isActive }) => cn(s.navLink, isActive && s.navLinkActive)}>
+        <analyticsItem.icon size={16} aria-hidden="true" /><span>{analyticsItem.label}</span>
+      </NavLink>}
     </nav>
   )
+}
+
+function NavGroup({ group, onNavigate }: { group: typeof navGroups[number]; onNavigate?: () => void }) {
+    const { pathname } = useLocation()
+    const [open, setOpen] = useState(true)
+    const active = group.items.some(item => pathname === item.to || pathname.startsWith(item.to + '/'))
+    const Icon = group.icon
+    return <section className={cn(s.navGroup, active && s.navGroupActive)}>
+      <button type="button" className={s.navGroupToggle} aria-expanded={open} onClick={() => setOpen(value => !value)}>
+        <Icon size={16} aria-hidden="true" /><span>{group.label}</span><ChevronDown size={15} className={cn(s.navChevron, open && s.navChevronOpen)} aria-hidden="true" />
+      </button>
+      {open && <div className={s.navChildren}>{group.items.map(({ to, label, icon: ItemIcon, end }) =>
+        <NavLink key={to} to={to} end={end} onClick={onNavigate}
+          className={({ isActive }) => cn(s.navLink, s.navChild, (isActive || (to === '/progress' && pathname.startsWith('/learning/'))) && s.navLinkActive)}>
+          <ItemIcon size={15} aria-hidden="true" /><span>{label}</span>
+        </NavLink>)}
+      </div>}
+    </section>
 }
 
 function SidebarAccount({profile,items}:{profile?:Awaited<ReturnType<typeof me_api>>;items:MenuItem[]}){
@@ -51,14 +76,16 @@ export default function AppLayout() {
     const [navOpen, setNavOpen] = useState(false)
     const navigate = useNavigate()
     const location = useLocation()
-    const adminPath = location.pathname === '/admin' || location.pathname.startsWith('/admin/')
+    const adminRoute = location.pathname === '/admin' || location.pathname.startsWith('/admin/')
+    const adminPath = adminRoute && !location.pathname.startsWith('/admin/analytics')
+    const analyticsPath = location.pathname.startsWith('/admin/analytics')
     const settingsPath = location.pathname.startsWith('/settings/')
     const decksPath = location.pathname === '/decks' || location.pathname.startsWith('/decks/')
+    const learningPath = location.pathname === '/progress' || location.pathname === '/review' || location.pathname.startsWith('/learning/')
     const profilePath = location.pathname === '/profile' || /^\/[^/]+$/.test(location.pathname)
-    const protectedPath = adminPath || settingsPath || decksPath || profilePath
-    const breadcrumb = adminPath ? 'Администрирование' : settingsPath ? 'Настройки' : decksPath ? 'Словари' : 'Профиль'
+    const protectedPath = adminRoute || settingsPath || decksPath || profilePath
+    const breadcrumb = adminPath ? 'Администрирование' : analyticsPath ? 'Аналитика' : settingsPath ? 'Настройки' : learningPath ? 'Учёба' : decksPath ? (location.pathname === '/decks/browse' ? 'Каталог словарей' : 'Личное') : profilePath ? 'Личное' : 'Rizlet'
     const profile = useResource(loadProfile)
-    const showAdmin = adminTabs.some(tab => profile.data?.permissions.includes(tab.permission))
     const authed = is_authorized()
 
     const handleLogout = async () => {
@@ -80,9 +107,6 @@ export default function AppLayout() {
         profileActions.push({ label: 'Профиль', icon: <UserRound size={16} />, onClick: () => navigate('/profile') })
         profileActions.push({ label: 'Настройки', icon: <Settings2 size={16} />, onClick: () => navigate('/settings/sessions') })
     }
-    if (authed && showAdmin) {
-        profileActions.push({ label: 'Администрирование', icon: <Shield size={16} />, onClick: () => navigate('/admin') })
-    }
     if (authed) {
         profileActions.push({
             label: 'Выйти',
@@ -100,7 +124,7 @@ export default function AppLayout() {
         <aside className={s.sidebar}>
             <Brand />
             <div className={s.sidebarContext}><span>/</span><strong>{breadcrumb}</strong></div>
-            <NavList />
+            <NavList permissions={profile.data?.permissions} />
             <div className={s.sidebarFooter}><SidebarAccount profile={profile.data} items={profileActions}/></div>
         </aside>
 
@@ -126,7 +150,7 @@ export default function AppLayout() {
         </div>
 
         <Drawer open={navOpen} onClose={() => setNavOpen(false)} title="Разделы" width={320}>
-            <div className={s.drawerContent}><Brand/><div className={s.sidebarContext}><span>/</span><strong>{breadcrumb}</strong></div><NavList onNavigate={() => setNavOpen(false)} /><div className={s.sidebarFooter}><SidebarAccount profile={profile.data} items={profileActions}/></div></div>
+            <div className={s.drawerContent}><Brand/><div className={s.sidebarContext}><span>/</span><strong>{breadcrumb}</strong></div><NavList permissions={profile.data?.permissions} onNavigate={() => setNavOpen(false)} /><div className={s.sidebarFooter}><SidebarAccount profile={profile.data} items={profileActions}/></div></div>
         </Drawer>
         </div>
     )

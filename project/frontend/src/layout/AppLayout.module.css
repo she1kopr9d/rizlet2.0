@@ -65,7 +65,7 @@
 .nav {
   display: flex;
   flex-direction: column;
-  gap: var(--s-4);
+  gap: var(--s-3);
 }
 
 .navLink {
@@ -92,6 +92,15 @@
   background: var(--fill);
   color: var(--ink);
 }
+
+.navGroup { display: grid; gap: 3px; }
+.navGroupToggle { display: flex; align-items: center; gap: var(--s-2); width: 100%; padding: var(--s-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink-2); font: inherit; font-size: var(--t-sm); font-weight: 600; text-align: left; cursor: pointer; }
+.navGroupToggle:hover, .navGroupActive > .navGroupToggle { background: var(--fill); color: var(--ink); }
+.navGroupToggle > span { flex: 1; }
+.navChevron { color: var(--ink-3); transition: transform var(--dur-2) var(--ease-out); }
+.navChevronOpen { transform: rotate(180deg); }
+.navChildren { display: grid; gap: 2px; padding-left: 9px; }
+.navChild { padding-left: 12px; font-size: calc(var(--t-sm) - 1px); }
 
 .sidebarFooter { margin-top: auto; padding-top: var(--s-4); border-top: 1px solid var(--line); }
 .sidebarAccount { display: flex; align-items: center; gap: 4px; }
