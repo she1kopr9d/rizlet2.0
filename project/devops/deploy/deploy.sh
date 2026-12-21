@@ -41,6 +41,18 @@ fi
 
 git -C "$repository" checkout --detach "$revision"
 project="$repository/project"
+installed_script="$HOME/.local/lib/rizlet/deploy.sh"
+revision_script="$project/devops/deploy/deploy.sh"
+# Update the copy used by systemd only from a revision that passed CI.
+if [[ "$0" -ef "$installed_script" ]] && ! cmp -s "$revision_script" "$installed_script"; then
+    next_script=$(mktemp "${installed_script}.XXXXXX")
+    trap 'rm -f -- "$next_script"' EXIT
+    install -m 755 "$revision_script" "$next_script"
+    mv -f -- "$next_script" "$installed_script"
+    trap - EXIT
+    exec /bin/bash "$installed_script" --locked
+fi
+
 for component in backend frontend; do
     image="localhost/rizlet-$component:$revision"
     if podman image exists "$image"; then
