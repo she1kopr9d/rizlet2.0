@@ -91,5 +91,17 @@
 .analyticsTable td small { color: var(--ink-2); }
 .analyticsBack { display: inline-flex; align-items: center; gap: 7px; width: fit-content; color: var(--accent-ink); text-decoration: none; }
 .analyticsBack:hover { text-decoration: underline; }
+.analyticsLineWrap { display: grid; grid-template-columns: minmax(110px, 160px) minmax(0, 1fr); align-items: center; column-gap: 18px; }
+.analyticsLineSummary { display: grid; gap: 4px; }
+.analyticsLineSummary strong { color: var(--accent-ink); font-size: 34px; font-variant-numeric: tabular-nums; }
+.analyticsLineSummary span, .analyticsLineSummary small { color: var(--ink-2); font-size: 12px; }
+.analyticsLineChart { width: 100%; height: 190px; overflow: visible; }
+.accuracyGrid { stroke: var(--line-soft); stroke-dasharray: 4 5; stroke-width: 1; }
+.accuracyAxisLabel { fill: var(--ink-3); font-size: 10px; }
+.accuracyArea { fill: color-mix(in srgb, var(--accent-ink) 13%, transparent); }
+.accuracyLine { fill: none; stroke: var(--accent-ink); stroke-linecap: round; stroke-linejoin: round; stroke-width: 3; vector-effect: non-scaling-stroke; }
+.accuracyPoint { fill: var(--surface); stroke: var(--accent-ink); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.analyticsLineDates { grid-column: 2; display: flex; justify-content: space-between; padding-right: 2%; color: var(--ink-3); font-size: 11px; }
 @media (max-width: 760px) { .analyticsCharts { grid-template-columns: minmax(0, 1fr); } .analyticsTable { min-width: 680px; } }
+@media (max-width: 600px) { .analyticsLineWrap { grid-template-columns: minmax(0, 1fr); } .analyticsLineSummary { grid-template-columns: auto 1fr; align-items: baseline; gap: 2px 9px; } .analyticsLineSummary strong { grid-row: span 2; } .analyticsLineDates { grid-column: 1; } }
 .testCode { font-size: 30px; letter-spacing: 0.18em; font-variant-numeric: tabular-nums; }

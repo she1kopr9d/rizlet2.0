@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, BookOpen, Check, Clock3, GraduationCap, Volume2, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpen, Check, Clock3, GraduationCap, LockKeyhole, Play, Volume2, X } from 'lucide-react'
 import { Alert, Button, EmptyState, Input, Loader } from '../../components/ui'
 import { languageName } from '../../lib/deck-languages'
 import { useResource } from '../../hooks/useResource'
@@ -34,8 +34,21 @@ export function ModuleCurriculumPage() {
   const completedLessons = module.lessons.filter(lesson => lesson.completed).length
   return <main className={s.page}>
     <Link className={s.back} to="/progress">← К обучению</Link>
-    <header className={s.header}><div><span className={s.eyebrow}>ВАШ СЛЕДУЮЩИЙ ШАГ</span><h1>{module.title}</h1><p>{completedLessons} из {module.lessons.length} уроков завершено</p></div><span className={s.headerIcon}><GraduationCap size={24}/></span></header>
+    <header className={s.header}><div><span className={s.eyebrow}>УЧЕБНЫЙ МАРШРУТ</span><h1>{module.title}</h1><p>{completedLessons} из {module.lessons.length} уроков завершено</p></div><span className={s.headerIcon}><GraduationCap size={24}/></span></header>
     {nextLesson ? <section className={s.panel}><div><span className={s.eyebrow}>СЛЕДУЮЩИЙ УРОК</span><h2 className={s.nextLessonTitle}>Урок {nextLesson.position}</h2><p className={s.nextLessonMeta}>{nextLesson.task_count} заданий · {module.lessons.length - nextLesson.position + 1} уроков осталось</p></div><Link className={s.startLesson} to={`/learning/lessons/${nextLesson.lesson_id}/preview`}>Посмотреть слова <ArrowRight size={17}/></Link></section> : module.lessons.length ? <section className={s.panel}><Alert tone="success" title="Учебный план пройден">Все уроки завершены. Можно проверить готовность смыслов и перейти к экзамену.</Alert><Link className={s.startLesson} to={`/learning/modules/${moduleId}/exam`}>Открыть экзамен <ArrowRight size={17}/></Link></section> : <EmptyState icon={<BookOpen size={22}/>} title="В плане пока нет уроков" description="Проверьте состав словаря и создайте учебный модуль заново."/>}
+    {!!module.lessons.length && <section className={s.roadSection}>
+      <div className={s.roadHeading}><div><h2>Путь к экзамену</h2><p>Уроки открываются по очереди после завершения предыдущего.</p></div><span>{completedLessons}/{module.lessons.length}</span></div>
+      <ol className={s.lessonRoad}>{module.lessons.map(lesson => {
+        const accessible = lesson.completed || lesson.is_available
+        const card = <><span className={s.roadLessonLabel}>УРОК {lesson.position}</span><strong>{lesson.completed ? 'Пройдено' : lesson.is_available ? 'Готов к старту' : 'Пока закрыт'}</strong><small>{lesson.task_count} заданий</small></>
+        return <li key={lesson.lesson_id} className={`${s.lessonRoadRow} ${lesson.position % 2 ? s.lessonRoadLeft : s.lessonRoadRight}`}>
+          <span className={`${s.lessonRoadNode} ${lesson.completed ? s.lessonRoadNodeDone : lesson.is_available ? s.lessonRoadNodeOpen : s.lessonRoadNodeLocked}`} aria-label={lesson.completed ? `Урок ${lesson.position} завершён` : lesson.is_available ? `Урок ${lesson.position} открыт` : `Урок ${lesson.position} закрыт`}>
+            {lesson.completed ? <Check size={19}/> : lesson.is_available ? <Play size={17} fill="currentColor"/> : <LockKeyhole size={17}/>}
+          </span>
+          {accessible ? <Link className={s.lessonRoadCard} to={`/learning/lessons/${lesson.lesson_id}/preview`}>{card}</Link> : <div className={`${s.lessonRoadCard} ${s.lessonRoadCardLocked}`} aria-disabled="true">{card}</div>}
+        </li>
+      })}</ol>
+    </section>}
     <Link className={s.historyLink} to={`/learning/modules/${moduleId}/history`}>История ответов <ArrowRight size={16}/></Link>
   </main>
 }
