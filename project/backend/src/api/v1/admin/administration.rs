@@ -14,7 +14,7 @@ use axum::{
     Json, Router,
     extract::{Path, State},
     http::StatusCode,
-    routing::{get, post, put},
+    routing::{delete, get, post, put},
 };
 
 pub fn routes() -> Router<AppState> {
@@ -22,7 +22,7 @@ pub fn routes() -> Router<AppState> {
         .route("/catalog", get(catalog))
         .route("/catalog/tags", put(tag))
         .route("/decks", get(decks).post(create_deck))
-        .route("/decks/{id}", get(deck))
+        .route("/decks/{id}", get(deck).delete(delete_deck))
         .route("/decks/{id}/cards", post(card))
         .route("/decks/{id}/tags/{slug}", put(deck_tag))
         .route("/learning/users/{id}", get(learner))
@@ -96,6 +96,16 @@ async fn deck(
     Ok(ApiResponse::ok(
         service::deck(&state.db, id, page).await?.into(),
     ))
+}
+
+async fn delete_deck(
+    State(state): State<AppState>,
+    _: Requires<AdminPanel>,
+    _: Requires<ContentManage>,
+    Path(id): Path<u64>,
+) -> Result<StatusCode, ApiError> {
+    service::delete_deck(&state.db, id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn create_deck(

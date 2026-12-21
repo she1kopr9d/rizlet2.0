@@ -5,7 +5,7 @@ use crate::{
         content::{Catalog, Deck, DeckDetails},
         learning::{Answer, LearnerDetails, LearningSettings, ModuleDetails, UserStats},
     },
-    repositories::{catalog, learning_admin},
+    repositories::{catalog, learning_admin, user_decks},
     services::error::ServiceError,
 };
 use rust_decimal::Decimal;
@@ -65,6 +65,9 @@ pub async fn create_deck(db: &MySqlPool, mut input: DeckInput) -> Result<u64, Se
     input.target_code = language(&input.target_code)?;
     input.title = text(input.title, 255)?;
     catalog::create_deck(db, input).await.map_err(translate)
+}
+pub async fn delete_deck(db: &MySqlPool, id: u64) -> Result<(), ServiceError> {
+    user_decks::delete_deck_as_admin(db, id).await.map_err(translate)
 }
 pub async fn append_card(
     db: &MySqlPool,

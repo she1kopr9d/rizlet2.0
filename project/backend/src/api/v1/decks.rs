@@ -24,7 +24,7 @@ pub fn routes() -> Router<AppState> {
         .route("/catalog", get(catalog))
         .route("/browse", get(browse))
         .route("/mine", get(mine).post(create))
-        .route("/{id}", get(detail).put(update))
+        .route("/{id}", get(detail).put(update).delete(remove_deck))
         .route("/{id}/fork", post(fork))
         .route("/{id}/subscription", post(subscribe).delete(unsubscribe))
         .route("/{id}/cards", post(card))
@@ -89,6 +89,15 @@ async fn update(
     Json(input): Json<UserDeckUpdate>,
 ) -> Result<StatusCode, ApiError> {
     decks::update(&state, user.id, deck_id, input).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn remove_deck(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(deck_id): Path<u64>,
+) -> Result<StatusCode, ApiError> {
+    decks::delete_deck(&state, user.id, deck_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

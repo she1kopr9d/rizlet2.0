@@ -39,8 +39,8 @@
 .detailActions {display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;}
 .back {color:var(--accent-ink);text-decoration:none;}
 .cards {display:grid;gap:14px;}
-.wordsToolbar {display:flex;align-items:end;justify-content:space-between;gap:16px;color:var(--ink-2);font-size:14px;}
-.wordsToolbar > div {flex:1;max-width:560px;}
+.wordsToolbar {display:grid;grid-template-columns:minmax(220px,2fr) repeat(2,minmax(150px,1fr)) auto;align-items:end;gap:12px;color:var(--ink-2);font-size:14px;}
+.wordsToolbar > span {padding-bottom:10px;white-space:nowrap;}
 .wordsTableWrap {overflow-x:auto;border:1px solid var(--line-soft);border-radius:16px;background:var(--surface);}
 .wordsTable {width:100%;border-collapse:collapse;text-align:left;}
 .wordsTable th,.wordsTable td {padding:13px 16px;border-bottom:1px solid var(--line-soft);vertical-align:top;}
@@ -53,7 +53,8 @@
 .wordsAction {display:inline-flex;padding:9px 13px;border:1px solid var(--line-soft);border-radius:12px;color:var(--ink);text-decoration:none;font-size:13px;font-weight:600;}
 @media(max-width:850px){.filters{grid-template-columns:repeat(2,minmax(0,1fr));}.filters>div:first-child{grid-column:1/-1;}}
 @media(max-width:560px){.header,.detailHead{align-items:flex-start;padding:20px;}.headerIcon{display:none;}.filters,.twoCol{grid-template-columns:1fr;}.detailHead{flex-direction:column}.detailActions{justify-content:flex-start}.page{padding:16px;}}
-@media(max-width:560px){.wordsToolbar{align-items:stretch;flex-direction:column;}.wordsToolbar>div{max-width:none;}.wordsTable th,.wordsTable td{padding:11px 12px;}}
+@media(max-width:720px){.wordsToolbar{grid-template-columns:repeat(2,minmax(0,1fr));}.wordsToolbar>div:first-child{grid-column:1/-1;}.wordsToolbar>span{padding-bottom:0;}}
+@media(max-width:560px){.wordsToolbar{grid-template-columns:minmax(0,1fr);}.wordsTable th,.wordsTable td{padding:11px 12px;}}
 
 .searchArea { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 12px; }
 .searchArea > .filters { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); align-items: end; gap: 12px; padding: 16px; border: 1px solid var(--line-soft); border-radius: 16px; background: var(--surface); }

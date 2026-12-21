@@ -469,6 +469,87 @@ pub async fn delete_card(db: &MySqlPool, user: u64, id: u64, card: u64) -> sqlx:
     Ok(())
 }
 
+pub async fn delete_owned_deck(db: &MySqlPool, user: u64, id: u64) -> sqlx::Result<()> {
+    let mut tx = db.begin().await?;
+    sqlx::query_scalar::<_, u64>(
+        "SELECT deck_id FROM decks WHERE deck_id=? AND owner_id=? FOR UPDATE",
+    )
+    .bind(id)
+    .bind(user)
+    .fetch_one(&mut *tx)
+    .await?;
+    delete_deck_contents(&mut tx, id).await?;
+    tx.commit().await
+}
+
+pub async fn delete_deck_as_admin(db: &MySqlPool, id: u64) -> sqlx::Result<()> {
+    let mut tx = db.begin().await?;
+    sqlx::query_scalar::<_, u64>("SELECT deck_id FROM decks WHERE deck_id=? FOR UPDATE")
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+    delete_deck_contents(&mut tx, id).await?;
+    tx.commit().await
+}
+
+async fn delete_deck_contents(tx: &mut Transaction<'_, MySql>, id: u64) -> sqlx::Result<()> {
+    let module_ids: Vec<u64> = sqlx::query_scalar(
+        "SELECT module_id FROM module_decks WHERE deck_id=?",
+    )
+    .bind(id)
+    .fetch_all(&mut **tx)
+    .await?;
+    // Keep user copies when their source dictionary is removed.
+    sqlx::query("UPDATE decks SET parent_deck_id=NULL WHERE parent_deck_id=?")
+        .bind(id)
+        .execute(&mut **tx)
+        .await?;
+
+    // A learning module may combine several dictionaries. Remove its learning
+    // history and lesson structure before detaching the deleted dictionary.
+    sqlx::query("DELETE a FROM answers a JOIN study_sessions ss USING(session_id) JOIN lessons l ON l.lesson_id=ss.lesson_id JOIN module_decks md ON md.module_id=l.module_id WHERE md.deck_id=?")
+        .bind(id).execute(&mut **tx).await?;
+    sqlx::query("DELETE a FROM answers a JOIN study_sessions ss USING(session_id) JOIN exams e ON e.module_id=ss.exam_module_id JOIN module_decks md ON md.module_id=e.module_id WHERE md.deck_id=?")
+        .bind(id).execute(&mut **tx).await?;
+    sqlx::query("DELETE ss FROM study_sessions ss JOIN lessons l ON l.lesson_id=ss.lesson_id JOIN module_decks md ON md.module_id=l.module_id WHERE md.deck_id=?")
+        .bind(id).execute(&mut **tx).await?;
+    sqlx::query("DELETE ss FROM study_sessions ss JOIN exams e ON e.module_id=ss.exam_module_id JOIN module_decks md ON md.module_id=e.module_id WHERE md.deck_id=?")
+        .bind(id).execute(&mut **tx).await?;
+    sqlx::query("DELETE lc FROM lesson_completions lc JOIN lessons l USING(lesson_id) JOIN module_decks md ON md.module_id=l.module_id WHERE md.deck_id=?")
+        .bind(id).execute(&mut **tx).await?;
+    sqlx::query("DELETE lt FROM lesson_tasks lt JOIN lessons l USING(lesson_id) JOIN module_decks md ON md.module_id=l.module_id WHERE md.deck_id=?")
+        .bind(id).execute(&mut **tx).await?;
+    sqlx::query("DELETE l FROM lessons l JOIN module_decks md ON md.module_id=l.module_id WHERE md.deck_id=?")
+        .bind(id).execute(&mut **tx).await?;
+    sqlx::query("DELETE e FROM exams e JOIN module_decks md ON md.module_id=e.module_id WHERE md.deck_id=?")
+        .bind(id).execute(&mut **tx).await?;
+    for module_id in module_ids {
+        sqlx::query("DELETE FROM module_decks WHERE module_id=?")
+            .bind(module_id).execute(&mut **tx).await?;
+        sqlx::query("DELETE FROM modules WHERE module_id=?")
+            .bind(module_id).execute(&mut **tx).await?;
+    }
+
+    // Also remove legacy review history and progress tied to the dictionary's blocks.
+    sqlx::query("DELETE a FROM answers a JOIN blocks b USING(block_id) JOIN cards c USING(card_id) WHERE c.deck_id=?")
+        .bind(id).execute(&mut **tx).await?;
+    sqlx::query("DELETE p FROM block_progress p JOIN blocks b USING(block_id) JOIN cards c USING(card_id) WHERE c.deck_id=?")
+        .bind(id).execute(&mut **tx).await?;
+    let asset_ids: Vec<u64> = sqlx::query_scalar("SELECT DISTINCT b.asset_id FROM blocks b JOIN cards c USING(card_id) WHERE c.deck_id=?")
+        .bind(id).fetch_all(&mut **tx).await?;
+    sqlx::query("DELETE b FROM blocks b JOIN cards c USING(card_id) WHERE c.deck_id=?")
+        .bind(id).execute(&mut **tx).await?;
+    sqlx::query("DELETE FROM cards WHERE deck_id=?").bind(id).execute(&mut **tx).await?;
+    for asset_id in asset_ids {
+        sqlx::query("DELETE a FROM assets a WHERE a.asset_id=? AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.asset_id=a.asset_id) AND NOT EXISTS (SELECT 1 FROM users u WHERE u.avatar_asset_id=a.asset_id)")
+            .bind(asset_id).execute(&mut **tx).await?;
+    }
+    sqlx::query("DELETE FROM deck_tags WHERE deck_id=?").bind(id).execute(&mut **tx).await?;
+    sqlx::query("DELETE FROM deck_subscriptions WHERE deck_id=?").bind(id).execute(&mut **tx).await?;
+    sqlx::query("DELETE FROM decks WHERE deck_id=?").bind(id).execute(&mut **tx).await?;
+    Ok(())
+}
+
 pub async fn add_tag(
     db: &MySqlPool,
     user: u64,

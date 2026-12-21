@@ -21,6 +21,9 @@ export async function adminGet<T>(path: string, signal: AbortSignal) {
 export async function adminWrite<T = void>(method: 'post' | 'put', path: string, body?: unknown) {
   return (await get_auth_client())[method]<T>('/admin' + path, body)
 }
+export async function adminDelete(path: string) {
+  return (await get_auth_client()).delete<void>('/admin' + path)
+}
 export async function deckPage(page: number, signal: AbortSignal) {
   return (await get_auth_client()).getPage<Deck>('/admin/decks', { page, per_page: 15 }, signal)
 }

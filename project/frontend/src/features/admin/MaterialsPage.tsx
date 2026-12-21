@@ -4,7 +4,7 @@ import { Alert, Button, EmptyState, Field, ListGroup, ListRow, Loader, Paginatio
 import { deckDirection } from '../../lib/deck-languages'
 import { useResource } from '../../hooks/useResource'
 import { useSessionProfile } from './access'
-import { adminGet, adminWrite, deckPage, type DeckDetails, type Language, type Tag } from './educationApi'
+import { adminDelete, adminGet, adminWrite, deckPage, type DeckDetails, type Language, type Tag } from './educationApi'
 import { EditForm, field, TextField } from './EducationForms'
 import s from './Admin.module.css'
 
@@ -70,7 +70,10 @@ export default function MaterialsPage() {
 
 export function MaterialDetailPage() {
   const { id } = useParams()
+  const navigate = useNavigate()
   const [page, setPage] = useState(1)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
   const path = '/decks/' + id
   const load = useCallback((signal: AbortSignal) => adminGet<DeckDetails>(path + '?per_page=20&page=' + page, signal), [path,page])
   const resource = useResource(load)
@@ -82,7 +85,8 @@ export function MaterialDetailPage() {
     {resource.loading && <Loader />}
     {resource.error && <Alert tone="danger">{resource.error}</Alert>}
     {data && <>
-      <header className={s.sectionBar}><div><h2>{data.deck.title}</h2><p>{deckDirection(data.deck)} · Подписчиков {data.subscriber_count} · Создатель №{data.deck.creator_id}{data.deck.owner_id !== data.deck.creator_id && <> · Владелец №{data.deck.owner_id}</>}</p></div></header>
+      <header className={s.sectionBar}><div><h2>{data.deck.title}</h2><p>{deckDirection(data.deck)} · Подписчиков {data.subscriber_count} · Создатель №{data.deck.creator_id}{data.deck.owner_id !== data.deck.creator_id && <> · Владелец №{data.deck.owner_id}</>}</p></div>{editable&&<Button variant="danger" loading={deleting} onClick={async()=>{if(!window.confirm(`Удалить словарь «${data.deck.title}»? Его карточки и связанное обучение будут удалены.`))return;setDeleteError('');setDeleting(true);try{await adminDelete('/decks/'+id);navigate('/admin/materials')}catch(reason){setDeleteError(reason instanceof Error?reason.message:'Не удалось удалить словарь');setDeleting(false)}}}>Удалить словарь</Button>}</header>
+      {deleteError&&<Alert tone="danger" title="Не удалось удалить словарь">{deleteError}</Alert>}
       <div className={s.chips}>{data.tags.map(t => <span key={t.slug}>{t.name}</span>)}</div>
       {data.cards.length ? <ListGroup>{data.cards.map(card => <ListRow key={card.card_id} title={card.term ?? 'Нет текстового термина'} subtitle={card.translation ?? 'Нет текстового перевода'} meta={`№${card.position}`} />)}</ListGroup>
         : <EmptyState compact title={page === 1 ? 'Добавьте первую карточку' : 'На этой странице нет карточек'} />}

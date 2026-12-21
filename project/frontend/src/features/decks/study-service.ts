@@ -8,6 +8,8 @@ export interface StudyService {
   detail(id: number, signal?: AbortSignal): Promise<Details>
   create(input: { title: string; source_code: string; target_code: string; is_public: boolean; tags: string[]; cards: Array<{ term: string; translation: string }> }): Promise<number>
   update(id: number, input: { title: string; source_code: string; target_code: string; is_public: boolean }): Promise<void>
+  removeDeck(id: number): Promise<void>
+  adminRemoveDeck(id: number): Promise<void>
   card(id: number, term: string, translation: string): Promise<void>
   importCards(id: number, cards: Array<{ term: string; translation: string }>): Promise<number>
   addTag(id: number, tag: string): Promise<void>
@@ -25,6 +27,8 @@ export class RemoteStudyProxy implements StudyService {
   detail(id: number, signal?: AbortSignal) { return remoteApi.detail(id, signal) }
   create(input: Parameters<StudyService['create']>[0]) { return remoteApi.create(input) }
   update(id: number, input: Parameters<StudyService['update']>[1]) { return remoteApi.update(id, input) }
+  removeDeck(id: number) { return remoteApi.removeDeck(id) }
+  adminRemoveDeck(id: number) { return remoteApi.adminRemoveDeck(id) }
   card(id: number, term: string, translation: string) { return remoteApi.card(id, term, translation) }
   importCards(id: number, cards: Array<{ term: string; translation: string }>) { return remoteApi.importCards(id, cards) }
   addTag(id: number, tag: string) { return remoteApi.addTag(id, tag) }
@@ -44,6 +48,8 @@ export class StudyFacade implements StudyService {
   detail = (id: number, signal?: AbortSignal) => this.remote.detail(id, signal)
   create = (input: Parameters<StudyService['create']>[0]) => this.remote.create(input)
   update = (id: number, input: Parameters<StudyService['update']>[1]) => this.remote.update(id, input)
+  removeDeck = (id: number) => this.remote.removeDeck(id)
+  adminRemoveDeck = (id: number) => this.remote.adminRemoveDeck(id)
   card = (id: number, term: string, translation: string) => this.remote.card(id, term, translation)
   importCards = (id: number, cards: Array<{ term: string; translation: string }>) => this.remote.importCards(id, cards)
   addTag = (id: number, tag: string) => this.remote.addTag(id, tag)
