@@ -16,6 +16,8 @@ export type ExamFinished={session_id:number;score:number;passed:boolean;pass_thr
 export type ExamAttempt={session_id:number;tasks:ExamTask[];answered_positions:number[]}
 export type ExamState={module_id:number;module_title:string;pass_threshold:number;lesson_count:number;completed_lesson_count:number;can_start:boolean;is_passed:boolean;attempt:ExamAttempt|null;latest_result:ExamFinished|null}
 export type ExamAnswerOutcome={correct_answer:string;is_correct:boolean;elapsed_sec:number;quality:number;newly_finished:boolean;result:ExamFinished|null}
+export type ReviewQueueItem={block_id:number;prompt:string;source_code:string;target_code:string;state:'FREE'|'MATURE';interval_days:number;due_date:string}
+export type ReviewAnswerOutcome={block_id:number;prompt:string;response_text:string;correct_answer:string;is_correct:boolean;quality:number;old_interval_days:number;new_interval_days:number;due_date:string;state:'FREE'|'MATURE'}
 export type LearnerTaskAnswer={correct_answer:string;is_correct:boolean;elapsed_sec?:number;quality?:number;weight_used?:number;progress_state:'NEW'|'LEARNING'|'READY'|'FREE'|'MATURE'}
 export async function listDecks(signal?:AbortSignal){return(await get_auth_client()).getPage<Deck>('/decks/mine',{page:1,per_page:100},signal)}
 export async function preview(deck_id:number,signal?:AbortSignal){return(await get_auth_client()).get<ModulePreview>('/learning/modules/preview',{params:{deck_id},signal})}
@@ -28,6 +30,8 @@ export async function history(module_id:number,signal?:AbortSignal){return(await
 export async function examState(module_id:number,signal?:AbortSignal){return(await get_auth_client()).get<ExamState>(`/learning/modules/${module_id}/exam`,{signal})}
 export async function startExam(module_id:number){return(await get_auth_client()).post<ExamAttempt>(`/learning/modules/${module_id}/exam/start`,{})}
 export async function answerExam(module_id:number,position:number,response_text:string,elapsed_sec:number){return(await get_auth_client()).post<ExamAnswerOutcome>(`/learning/modules/${module_id}/exam/tasks/${position}/answer`,{response_text,elapsed_sec})}
+export async function reviewQueue(signal?:AbortSignal){return(await get_auth_client()).get<ReviewQueueItem[]>('/learning/review',{signal})}
+export async function answerReview(block_id:number,response_text:string,elapsed_sec:number){return(await get_auth_client()).post<ReviewAnswerOutcome>(`/learning/review/${block_id}/answer`,{response_text,elapsed_sec})}
 export async function answer(lesson_id:number,position:number,response_text:string,elapsed_sec:number,isAdmin:boolean,choice_id?:number){const path=isAdmin?`/admin/learning/lessons/${lesson_id}/tasks/${position}/answer`:`/learning/lessons/${lesson_id}/tasks/${position}/answer`;return(await get_auth_client()).post<LearnerTaskAnswer>(path,{response_text,choice_id,elapsed_sec})}
 export type LessonResult = {correct: number; incorrect: number}
 

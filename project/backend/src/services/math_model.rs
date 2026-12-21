@@ -427,9 +427,27 @@ mod tests {
         let today = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
         let initial = m.initial_review(today).unwrap();
         assert_eq!(initial.interval_days, 21);
-        assert_eq!(m.review(initial, 2.9, today).unwrap().interval_days, 1);
-        let next = m.review(initial, 5.0, today).unwrap();
-        assert!(next.interval_days >= 52);
+        assert_eq!(
+            initial.due_date,
+            NaiveDate::from_ymd_opt(2026, 1, 22).unwrap()
+        );
+        let missed = m.review(initial, 2.9, today).unwrap();
+        assert_eq!(missed.interval_days, 1);
+        assert_eq!(missed.cycle_count, 0);
+        assert_eq!(
+            missed.due_date,
+            NaiveDate::from_ymd_opt(2026, 1, 2).unwrap()
+        );
+        assert!(!missed.mature);
+
+        let first_success = m.review(initial, 5.0, initial.due_date).unwrap();
+        assert_eq!(first_success.interval_days, 55);
+        assert!(!first_success.mature);
+        let mature = m
+            .review(first_success, 5.0, first_success.due_date)
+            .unwrap();
+        assert!(mature.interval_days >= 90);
+        assert!(mature.mature);
     }
     #[test]
     fn weight_stays_in_model_bounds() {

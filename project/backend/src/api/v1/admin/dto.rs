@@ -3,7 +3,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize)]
 pub struct TestUserStatus {
     pub active: bool,
-    pub card_count: usize,
+    pub deck_count: usize,
+    pub module_count: usize,
+    pub due_review_count: usize,
 }
 
 #[derive(Serialize)]
@@ -11,8 +13,8 @@ pub struct TestUserCredentials {
     pub username: &'static str,
     pub email: &'static str,
     pub password: String,
-    pub deck_title: &'static str,
-    pub card_count: usize,
+    pub deck_titles: [&'static str; 4],
+    pub cards_per_deck: usize,
 }
 
 #[derive(Serialize)]

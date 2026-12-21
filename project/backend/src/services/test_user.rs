@@ -1,4 +1,7 @@
 use crate::{
+    models::learning::NewModule,
+    repositories::learning,
+    services::math_model::{LearningModel, UserLearningSettings},
     services::{error::ServiceError, password},
     state::AppState,
 };
@@ -8,33 +11,84 @@ use uuid::Uuid;
 
 pub const TEST_USERNAME: &str = "test-user";
 pub const TEST_EMAIL: &str = "test-user@rizlet.invalid";
-pub const TEST_DECK_TITLE: &str = "ТЕСТ: базовый словарь";
+pub const TEST_DECK_TITLES: [&str; 4] = [
+    "Тестовый словарь 1",
+    "Тестовый словарь 2",
+    "Тестовый словарь 3",
+    "Тестовый словарь 4",
+];
+
+const TEST_WORDS: [[(&str, &str); 5]; 4] = [
+    [
+        ("apple", "яблоко"),
+        ("book", "книга"),
+        ("water", "вода"),
+        ("house", "дом"),
+        ("friend", "друг"),
+    ],
+    [
+        ("cat", "кошка"),
+        ("dog", "собака"),
+        ("bird", "птица"),
+        ("fish", "рыба"),
+        ("horse", "лошадь"),
+    ],
+    [
+        ("red", "красный"),
+        ("blue", "синий"),
+        ("green", "зелёный"),
+        ("black", "чёрный"),
+        ("white", "белый"),
+    ],
+    [
+        ("ticket", "билет"),
+        ("train", "поезд"),
+        ("hotel", "отель"),
+        ("airport", "аэропорт"),
+        ("map", "карта"),
+    ],
+];
 
 pub struct TestUserCredentials {
     pub username: &'static str,
     pub email: &'static str,
     pub password: String,
-    pub deck_title: &'static str,
-    pub card_count: usize,
+    pub deck_titles: [&'static str; 4],
+    pub cards_per_deck: usize,
 }
 
-pub async fn status(db: &MySqlPool) -> Result<(bool, usize), ServiceError> {
+pub async fn status(db: &MySqlPool) -> Result<(bool, usize, usize, usize), ServiceError> {
     let user_id: Option<u64> = sqlx::query_scalar("SELECT user_id FROM users WHERE username=?")
         .bind(TEST_USERNAME)
         .fetch_optional(db)
         .await?;
     let Some(user_id) = user_id else {
-        return Ok((false, 0));
+        return Ok((false, 0, 0, 0));
     };
-    let card_count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM cards c JOIN decks d USING(deck_id)
-        WHERE d.owner_id=? AND d.title=?",
+    let deck_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM decks WHERE owner_id=? AND title IN (?,?,?,?)")
+            .bind(user_id)
+            .bind(TEST_DECK_TITLES[0])
+            .bind(TEST_DECK_TITLES[1])
+            .bind(TEST_DECK_TITLES[2])
+            .bind(TEST_DECK_TITLES[3])
+            .fetch_one(db)
+            .await?;
+    let (module_count, due_count): (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT COUNT(*) FROM modules WHERE user_id=?),
+            (SELECT COUNT(*) FROM block_progress WHERE user_id=?
+                AND state IN ('FREE','MATURE') AND due_date<=CURDATE())",
     )
     .bind(user_id)
-    .bind(TEST_DECK_TITLE)
+    .bind(user_id)
     .fetch_one(db)
     .await?;
-    Ok((true, card_count as usize))
+    Ok((
+        true,
+        deck_count as usize,
+        module_count as usize,
+        due_count as usize,
+    ))
 }
 
 pub async fn reset(state: &AppState) -> Result<TestUserCredentials, ServiceError> {
@@ -176,7 +230,22 @@ pub async fn reset(state: &AppState) -> Result<TestUserCredentials, ServiceError
     .execute(&mut *tx)
     .await?;
 
-    ensure_demo_deck(&mut tx, user_id).await?;
+    let deck_ids = ensure_demo_decks(&mut tx, user_id).await?;
+    let model = LearningModel::from_settings(UserLearningSettings {
+        avg_time_sec: 20.0,
+        time_factor: 9.0,
+        iterations: 6,
+        pass_threshold: 0.8,
+    })
+    .map_err(|error| ServiceError::Internal(error.to_string()))?;
+    let module_ids = [
+        create_fixture_module(&mut tx, user_id, deck_ids[1], "Демо: начатые уроки", model).await?,
+        create_fixture_module(&mut tx, user_id, deck_ids[2], "Демо: экзамен готов", model).await?,
+        create_fixture_module(&mut tx, user_id, deck_ids[3], "Демо: повторение", model).await?,
+    ];
+    complete_fixture_lessons(&mut tx, user_id, module_ids[1]).await?;
+    complete_fixture_lessons(&mut tx, user_id, module_ids[2]).await?;
+    seed_passed_exam(&mut tx, user_id, module_ids[2]).await?;
     tx.commit().await?;
 
     tracing::info!(user_id, "Test user reset by administrator");
@@ -184,24 +253,37 @@ pub async fn reset(state: &AppState) -> Result<TestUserCredentials, ServiceError
         username: TEST_USERNAME,
         email: TEST_EMAIL,
         password: raw_password,
-        deck_title: TEST_DECK_TITLE,
-        card_count: 5,
+        deck_titles: TEST_DECK_TITLES,
+        cards_per_deck: 5,
     })
+}
+
+async fn ensure_demo_decks(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    user_id: u64,
+) -> Result<[u64; 4], ServiceError> {
+    let mut ids = [0; 4];
+    for (index, title) in TEST_DECK_TITLES.iter().enumerate() {
+        ids[index] = ensure_demo_deck(tx, user_id, title, &TEST_WORDS[index]).await?;
+    }
+    Ok(ids)
 }
 
 async fn ensure_demo_deck(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     user_id: u64,
-) -> Result<(), ServiceError> {
+    title: &str,
+    words: &[(&str, &str); 5],
+) -> Result<u64, ServiceError> {
     let deck_ids: Vec<u64> =
         sqlx::query_scalar("SELECT deck_id FROM decks WHERE owner_id=? AND title=? FOR UPDATE")
             .bind(user_id)
-            .bind(TEST_DECK_TITLE)
+            .bind(title)
             .fetch_all(&mut **tx)
             .await?;
     if deck_ids.len() > 1 {
         return Err(ServiceError::Conflict(
-            "Найдено несколько тестовых словарей; удалите лишний вручную",
+            "Найдено несколько тестовых словарей с одним названием",
         ));
     }
     if let Some(deck_id) = deck_ids.first() {
@@ -213,48 +295,57 @@ async fn ensure_demo_deck(
             String,
             bool,
         ) = sqlx::query_as(
-            "SELECT COUNT(DISTINCT card.card_id), COUNT(block.block_id),
-                deck.creator_id, deck.source_code, deck.target_code, deck.is_public
-            FROM decks deck
-            LEFT JOIN cards card USING(deck_id)
+            "SELECT COUNT(DISTINCT card.card_id),COUNT(block.block_id),
+                deck.creator_id,deck.source_code,deck.target_code,deck.is_public
+            FROM decks deck LEFT JOIN cards card USING(deck_id)
             LEFT JOIN blocks block USING(card_id)
             WHERE deck.deck_id=? GROUP BY deck.deck_id",
         )
         .bind(deck_id)
         .fetch_one(&mut **tx)
         .await?;
+        let existing_words: Vec<(String, String)> = sqlx::query_as(
+            "SELECT source_asset.body,target_asset.body
+            FROM cards c
+            JOIN blocks source_block ON source_block.card_id=c.card_id AND source_block.position=1
+            JOIN blocks target_block ON target_block.card_id=c.card_id AND target_block.position=2
+            JOIN assets source_asset ON source_asset.asset_id=source_block.asset_id
+            JOIN assets target_asset ON target_asset.asset_id=target_block.asset_id
+            WHERE c.deck_id=? ORDER BY c.position",
+        )
+        .bind(deck_id)
+        .fetch_all(&mut **tx)
+        .await?;
+        let expected_words = words
+            .iter()
+            .map(|(term, translation)| (term.to_string(), translation.to_string()))
+            .collect::<Vec<_>>();
         if cards != 5
             || blocks != 10
             || creator_id != user_id
-            || source_code != "it"
+            || source_code != "en"
             || target_code != "ru"
             || is_public
+            || existing_words != expected_words
         {
             return Err(ServiceError::Conflict(
-                "Тестовый словарь изменён. Верните в нём пять карточек с двумя блоками или удалите словарь",
+                "Тестовый словарь изменён или используется не по шаблону; он не был перезаписан",
             ));
         }
-        return Ok(());
+        return Ok(*deck_id);
     }
 
     let deck_id = sqlx::query(
         "INSERT INTO decks(creator_id,owner_id,source_code,target_code,title,is_public)
-        VALUES (?,?,'it','ru',?,0)",
+        VALUES (?,?,'en','ru',?,0)",
     )
     .bind(user_id)
     .bind(user_id)
-    .bind(TEST_DECK_TITLE)
+    .bind(title)
     .execute(&mut **tx)
     .await?
     .last_insert_id();
-    let words = [
-        ("mela", "яблоко"),
-        ("casa", "дом"),
-        ("libro", "книга"),
-        ("acqua", "вода"),
-        ("fiore", "цветок"),
-    ];
-    for (index, (term, translation)) in words.into_iter().enumerate() {
+    for (index, (term, translation)) in words.iter().enumerate() {
         let card_id = sqlx::query("INSERT INTO cards(deck_id,position) VALUES (?,?)")
             .bind(deck_id)
             .bind((index + 1) as u32)
@@ -286,6 +377,131 @@ async fn ensure_demo_deck(
         .execute(&mut **tx)
         .await?;
     }
+    Ok(deck_id)
+}
+
+async fn create_fixture_module(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    user_id: u64,
+    deck_id: u64,
+    title: &str,
+    model: LearningModel,
+) -> Result<u64, ServiceError> {
+    let meanings: Vec<u64> = sqlx::query_scalar(
+        "SELECT target_block.block_id FROM cards c
+        JOIN blocks target_block ON target_block.card_id=c.card_id AND target_block.position=2
+        JOIN assets target_asset ON target_asset.asset_id=target_block.asset_id
+        WHERE c.deck_id=? AND target_asset.kind='TEXT' ORDER BY c.position",
+    )
+    .bind(deck_id)
+    .fetch_all(&mut **tx)
+    .await?;
+    let lesson_plan = model
+        .lesson_plan(&meanings)
+        .map_err(|error| ServiceError::Internal(error.to_string()))?;
+    let lesson_sizes = lesson_plan.iter().map(Vec::len).collect::<Vec<_>>();
+    let task_blocks = lesson_plan.into_iter().flatten().collect::<Vec<_>>();
+    learning::create_module(
+        tx,
+        NewModule {
+            user_id,
+            title,
+            deck_id,
+            avg_time_sec: 20.0,
+            time_factor: 9.0,
+            iterations: 6,
+            task_blocks: &task_blocks,
+            meanings: &meanings,
+            lesson_sizes: &lesson_sizes,
+        },
+    )
+    .await
+    .map_err(ServiceError::from)
+}
+
+async fn complete_fixture_lessons(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    user_id: u64,
+    module_id: u64,
+) -> Result<(), ServiceError> {
+    sqlx::query(
+        "INSERT INTO lesson_completions(user_id,lesson_id)
+        SELECT ?,lesson_id FROM lessons WHERE module_id=?",
+    )
+    .bind(user_id)
+    .bind(module_id)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "UPDATE block_progress bp
+        JOIN lesson_tasks lt ON lt.block_id=bp.block_id
+        JOIN lessons l ON l.lesson_id=lt.lesson_id
+        SET bp.state='READY'
+        WHERE bp.user_id=? AND l.module_id=? AND bp.state IN ('NEW','LEARNING','READY')",
+    )
+    .bind(user_id)
+    .bind(module_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+async fn seed_passed_exam(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    user_id: u64,
+    module_id: u64,
+) -> Result<(), ServiceError> {
+    let session_id = sqlx::query(
+        "INSERT INTO study_sessions(user_id,exam_module_id,started_at,finished_at,passed,legacy_exercises)
+        VALUES (?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),1,0)",
+    )
+    .bind(user_id)
+    .bind(module_id)
+    .execute(&mut **tx)
+    .await?
+    .last_insert_id();
+    let meanings: Vec<(u64, String)> = sqlx::query_as(
+        "SELECT target_block.block_id,target_asset.body
+        FROM module_decks md JOIN cards c USING(deck_id)
+        JOIN blocks target_block ON target_block.card_id=c.card_id AND target_block.position=2
+        JOIN assets target_asset ON target_asset.asset_id=target_block.asset_id
+        WHERE md.module_id=? AND target_asset.kind='TEXT' ORDER BY c.position",
+    )
+    .bind(module_id)
+    .fetch_all(&mut **tx)
+    .await?;
+    for (index, (block_id, translation)) in meanings.iter().enumerate() {
+        sqlx::query(
+            "INSERT INTO answers(session_id,sequence_no,block_id,response_text,elapsed_sec,is_correct,quality,weight_used)
+            VALUES (?,?,?,?,45,1,4,1)",
+        )
+        .bind(session_id)
+        .bind((index + 1) as u32)
+        .bind(block_id)
+        .bind(translation)
+        .execute(&mut **tx)
+        .await?;
+    }
+    sqlx::query(
+        "UPDATE block_progress bp
+        JOIN lesson_tasks lt ON lt.block_id=bp.block_id
+        JOIN lessons l ON l.lesson_id=lt.lesson_id
+        SET bp.state='FREE',bp.ease_factor=2.5,bp.cycle_count=3,
+            bp.interval_days=21,bp.due_date=CURDATE()
+        WHERE bp.user_id=? AND l.module_id=? AND bp.state='READY'",
+    )
+    .bind(user_id)
+    .bind(module_id)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "UPDATE user_stats SET exam_streak=1,
+            max_exam_streak=GREATEST(max_exam_streak,1),last_activity_date=CURDATE()
+        WHERE user_id=?",
+    )
+    .bind(user_id)
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }
 

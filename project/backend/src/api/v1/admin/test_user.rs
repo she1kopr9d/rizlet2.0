@@ -11,7 +11,14 @@ use super::dto::{TestUserCode, TestUserCredentials, TestUserStatus};
 
 pub async fn status(State(state): State<AppState>, _: Requires<AdminPanel>) -> impl IntoResponse {
     let response = match test_user::status(&state.db).await {
-        Ok((active, card_count)) => Ok(ApiResponse::ok(TestUserStatus { active, card_count })),
+        Ok((active, deck_count, module_count, due_review_count)) => {
+            Ok(ApiResponse::ok(TestUserStatus {
+                active,
+                deck_count,
+                module_count,
+                due_review_count,
+            }))
+        }
         Err(error) => Err(crate::api::error::ApiError::from(error)),
     };
     ([(header::CACHE_CONTROL, "no-store")], response)
@@ -27,8 +34,8 @@ pub async fn reset(
             username: credentials.username,
             email: credentials.email,
             password: credentials.password,
-            deck_title: credentials.deck_title,
-            card_count: credentials.card_count,
+            deck_titles: credentials.deck_titles,
+            cards_per_deck: credentials.cards_per_deck,
         })),
         Err(error) => Err(crate::api::error::ApiError::from(error)),
     };

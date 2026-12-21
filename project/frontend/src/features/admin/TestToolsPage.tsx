@@ -4,13 +4,13 @@ import { useResource } from '../../hooks/useResource'
 import { adminGet, adminWrite } from './educationApi'
 import s from './Admin.module.css'
 
-type TestUserStatus = { active: boolean; card_count: number }
+type TestUserStatus = { active: boolean; deck_count: number; module_count: number; due_review_count: number }
 type TestUserCredentials = {
   username: string
   email: string
   password: string
-  deck_title: string
-  card_count: number
+  deck_titles: string[]
+  cards_per_deck: number
 }
 type TestUserCode = { code: string }
 
@@ -67,9 +67,9 @@ export default function TestToolsPage() {
         <article className={s.card}>
           <h3>Состояние</h3>
           <p>{status.data.active
-            ? `Аккаунт готов. В демонстрационном словаре ${status.data.card_count} карточек.`
+            ? `Аккаунт готов: ${status.data.deck_count} английских словарей, ${status.data.module_count} учебных модуля, ${status.data.due_review_count} смыслов в повторении.`
             : 'Аккаунт ещё не создан.'}</p>
-          <p>Сбросит модули, ответы, прогресс, активные сессии и приватные словари test-user, если на них нет ссылок других пользователей. Затем создаст демословарь заново. Остальные аккаунты и используемые ими словари не затрагиваются.</p>
+          <p>Сброс подготовит четыре английских словаря и сценарии: новый словарь, модуль с уроками, модуль готовый к экзамену и модуль со сданным экзаменом и сегодняшним повторением. Сбросятся только данные test-user; приватные словари, на которые ссылаются другие аккаунты, не удаляются.</p>
           <div className={s.formRow}>
             <Button variant="primary" disabled={loading} onClick={() => setConfirmReset(true)}>
               {status.data.active ? 'Сбросить и подготовить заново' : 'Создать тестового пользователя'}
@@ -87,7 +87,8 @@ export default function TestToolsPage() {
             <div><dt>Логин</dt><dd><code>{credentials.username}</code></dd></div>
             <div><dt>Пароль</dt><dd><code>{credentials.password}</code></dd></div>
             <div><dt>Адрес (фиктивный)</dt><dd><code>{credentials.email}</code></dd></div>
-            <div><dt>Словарь</dt><dd>{credentials.deck_title} · {credentials.card_count} карточек</dd></div>
+            <div><dt>Демо-словари</dt><dd>{credentials.deck_titles.join(' · ')}</dd></div>
+            <div><dt>Карточек в каждом</dt><dd>{credentials.cards_per_deck}</dd></div>
           </dl>
           <Alert tone="warning">Пароль показан один раз и после перехода со страницы восстановить его нельзя. Сброс создаст новый.</Alert>
         </article>
@@ -104,7 +105,7 @@ export default function TestToolsPage() {
         onClose={() => setConfirmReset(false)}
         onConfirm={() => void resetTestUser()}
         title="Сбросить тестового пользователя?"
-        description="История уроков, учебные модули, прогресс, активные сессии и неиспользуемые приватные словари test-user будут сброшены. Демословарь создастся заново. Для остальных пользователей данные не изменятся."
+        description="История, модули и прогресс test-user будут очищены. Создадутся четыре английских словаря с состояниями для показа уроков, экзамена и повторения. Данные остальных пользователей не изменятся."
         confirmLabel="Сбросить"
         loading={loading}
       />

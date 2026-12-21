@@ -160,10 +160,10 @@ pub async fn start(db: &MySqlPool, user_id: u64, module_id: u64) -> sqlx::Result
         return Err(sqlx::Error::Protocol("Exam already passed".into()));
     }
     let (lesson_count, completed_count): (i64, i64) = sqlx::query_as(
-        "SELECT COUNT(*), COALESCE(SUM(EXISTS(
+        "SELECT COUNT(*), CAST(COALESCE(SUM(EXISTS(
             SELECT 1 FROM lesson_completions c
             WHERE c.user_id=? AND c.lesson_id=l.lesson_id
-        )),0) FROM lessons l WHERE l.module_id=?",
+        )),0) AS SIGNED) FROM lessons l WHERE l.module_id=?",
     )
     .bind(user_id)
     .bind(module_id)
@@ -370,12 +370,20 @@ pub async fn answer(
         .await?;
         let block_ids = tasks.iter().map(|task| task.block_id).collect::<Vec<_>>();
         if exam_result.passed {
+            let today: NaiveDate = sqlx::query_scalar("SELECT CURDATE()")
+                .fetch_one(&mut *tx)
+                .await?;
+            let initial_review = model.initial_review(today).map_err(invalid_data)?;
             for block_id in &block_ids {
                 sqlx::query(
-                    "UPDATE block_progress SET state='FREE',ease_factor=2.5,cycle_count=3,
-                        interval_days=21,due_date=DATE_ADD(CURDATE(),INTERVAL 21 DAY)
+                    "UPDATE block_progress SET state='FREE',ease_factor=?,cycle_count=?,
+                        interval_days=?,due_date=?
                     WHERE user_id=? AND block_id=? AND state='READY'",
                 )
+                .bind(initial_review.ease_factor)
+                .bind(initial_review.cycle_count)
+                .bind(initial_review.interval_days)
+                .bind(initial_review.due_date)
                 .bind(user_id)
                 .bind(block_id)
                 .execute(&mut *tx)

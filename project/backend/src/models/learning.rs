@@ -230,6 +230,31 @@ pub struct ExamAttemptHistory {
     pub result: ExamFinished,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct ReviewQueueItem {
+    pub block_id: u64,
+    pub prompt: String,
+    pub source_code: String,
+    pub target_code: String,
+    pub state: String,
+    pub interval_days: u32,
+    pub due_date: NaiveDate,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ReviewAnswerOutcome {
+    pub block_id: u64,
+    pub prompt: String,
+    pub response_text: String,
+    pub correct_answer: String,
+    pub is_correct: bool,
+    pub quality: f64,
+    pub old_interval_days: u32,
+    pub new_interval_days: u32,
+    pub due_date: NaiveDate,
+    pub state: String,
+}
+
 #[derive(Debug)]
 pub struct LearningHistorySession {
     pub session_id: u64,

@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react'
 import DecksPage, { DeckDetailPage } from './features/decks/DecksPage'
 import LearningPage from './features/learning/LearningPage'
 import ExamPage from './features/learning/ExamPage'
+import ReviewPage from './features/learning/ReviewPage'
 import { LessonPage, LessonPreviewPage, LearningHistoryPage, ModuleCurriculumPage } from './features/learning/CurriculumPages'
 import LearningUsersPage from './features/admin/LearningUsersPage'
 import MaterialsPage, { MaterialDetailPage } from './features/admin/MaterialsPage'
@@ -68,6 +69,7 @@ export default function App() {
                     <Route path="/learning/modules/:id" element={<ModuleCurriculumPage />} />
                     <Route path="/learning/modules/:id/history" element={<LearningHistoryPage />} />
                     <Route path="/learning/modules/:id/exam" element={<ExamPage />} />
+                    <Route path="/review" element={<ReviewPage />} />
                     <Route path="/learning/lessons/:lessonId/preview" element={<LessonPreviewPage />} />
                     <Route path="/learning/lessons/:lessonId" element={<LessonRoute />} />
                     <Route path="/decks/:id" element={<DeckDetailPage />} />

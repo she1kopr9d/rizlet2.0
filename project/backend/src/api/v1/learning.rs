@@ -31,6 +31,12 @@ struct ExamAnswerInput {
     elapsed_sec: f64,
 }
 
+#[derive(Deserialize)]
+struct ReviewAnswerInput {
+    response_text: String,
+    elapsed_sec: f64,
+}
+
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/modules/preview", get(preview))
@@ -39,6 +45,8 @@ pub fn routes() -> Router<AppState> {
         .route("/modules/{module_id}/history", get(history))
         .route("/modules/{module_id}/exam", get(exam_state))
         .route("/modules/{module_id}/exam/start", post(start_exam))
+        .route("/review", get(review_queue))
+        .route("/review/{block_id}/answer", post(review_answer))
         .route(
             "/modules/{module_id}/exam/tasks/{position}/answer",
             post(answer_exam),
@@ -47,6 +55,33 @@ pub fn routes() -> Router<AppState> {
         .route("/lessons/{lesson_id}/preview", get(lesson_preview))
         .route("/lessons/{lesson_id}/complete", post(complete_lesson))
         .route("/lessons/{lesson_id}/tasks/{position}/answer", post(answer))
+}
+
+async fn review_queue(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> ApiResult<Vec<crate::models::learning::ReviewQueueItem>> {
+    Ok(ApiResponse::ok(
+        crate::services::review::due_queue(&state, user.id).await?,
+    ))
+}
+
+async fn review_answer(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(block_id): Path<u64>,
+    Json(input): Json<ReviewAnswerInput>,
+) -> ApiResult<crate::models::learning::ReviewAnswerOutcome> {
+    Ok(ApiResponse::ok(
+        crate::services::review::answer(
+            &state,
+            user.id,
+            block_id,
+            input.response_text,
+            input.elapsed_sec,
+        )
+        .await?,
+    ))
 }
 
 async fn exam_state(
