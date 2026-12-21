@@ -13,6 +13,7 @@ use axum::{
     Router,
     http::{HeaderValue, Method, header},
 };
+use chrono::Timelike;
 use std::sync::Arc;
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
@@ -53,6 +54,20 @@ async fn init(
         .connect_with(config.database.connect_options())
         .await?;
     info!("<DI:db> started");
+    let streak_users = crate::repositories::streaks::recalculate_all(&db).await?;
+    info!(users = streak_users, "Daily activity streaks recalculated");
+    let streak_db = db.clone();
+    tokio::spawn(async move {
+        loop {
+            let now = chrono::Utc::now();
+            let seconds_until_midnight = 86_400 - now.time().num_seconds_from_midnight() as u64;
+            tokio::time::sleep(std::time::Duration::from_secs(seconds_until_midnight + 1)).await;
+            match crate::repositories::streaks::recalculate_all(&streak_db).await {
+                Ok(users) => info!(users, "Daily activity streaks recalculated at UTC midnight"),
+                Err(error) => tracing::error!(%error, "Daily activity streak recalculation failed"),
+            }
+        }
+    });
 
     crate::rbac::permissions::validate_registry()
         .map_err(|e| format!("Permission registry invalid: {e}"))?;

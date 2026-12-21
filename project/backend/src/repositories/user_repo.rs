@@ -21,57 +21,64 @@ pub async fn find_public_profile(
         "SELECT u.username,u.display_name,u.avatar_asset_id,u.created_at,
         (SELECT COUNT(*) FROM decks d WHERE d.creator_id=u.user_id AND d.owner_id=u.user_id AND d.is_public=1) public_deck_count,
         (SELECT COUNT(*) FROM cards c JOIN decks d USING(deck_id) WHERE d.creator_id=u.user_id AND d.owner_id=u.user_id AND d.is_public=1) public_card_count,
-        0 day_streak
-        FROM users u WHERE u.username=?",
+        CAST(COALESCE(us.day_streak,0) AS SIGNED) day_streak
+        FROM users u LEFT JOIN user_stats us USING(user_id) WHERE u.username=?",
     )
         .bind(username)
         .fetch_optional(pool)
         .await?;
-    let Some(mut profile) = profile else {
-        return Ok(None);
-    };
-    let days: Vec<NaiveDate> = sqlx::query_scalar(
-        "SELECT DATE(s.started_at)
-        FROM study_sessions s
-        JOIN users u USING(user_id)
-        WHERE u.username=?
-        GROUP BY DATE(s.started_at)
-        ORDER BY DATE(s.started_at) DESC
-        LIMIT 366",
+    Ok(profile)
+}
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize)]
+pub struct ActivityDay {
+    pub date: NaiveDate,
+    pub sessions: i64,
+    pub passed_exams: i64,
+}
+
+pub async fn max_day_streak(pool: &MySqlPool, user_id: u64) -> sqlx::Result<u32> {
+    let value = sqlx::query_scalar::<_, i64>(
+        "SELECT CAST(COALESCE(MAX(max_day_streak),0) AS SIGNED) FROM user_stats WHERE user_id=?",
+    )
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await?
+    .unwrap_or(0);
+    Ok(u32::try_from(value.max(0)).unwrap_or(u32::MAX))
+}
+
+pub async fn activity_days(pool: &MySqlPool, user_id: u64) -> sqlx::Result<Vec<ActivityDay>> {
+    sqlx::query_as::<_, ActivityDay>(
+        "SELECT DATE(started_at) AS date,
+                CAST(COUNT(*) AS SIGNED) AS sessions,
+                CAST(SUM(CASE WHEN exam_module_id IS NOT NULL AND finished_at IS NOT NULL AND passed=1 THEN 1 ELSE 0 END) AS SIGNED) AS passed_exams
+         FROM study_sessions
+         WHERE user_id=? AND started_at >= UTC_DATE() - INTERVAL 370 DAY
+         GROUP BY DATE(started_at)
+         ORDER BY DATE(started_at)",
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
+}
+
+pub async fn public_activity_days(
+    pool: &MySqlPool,
+    username: &str,
+) -> sqlx::Result<Vec<ActivityDay>> {
+    sqlx::query_as::<_, ActivityDay>(
+        "SELECT DATE(s.started_at) AS date,
+                CAST(COUNT(*) AS SIGNED) AS sessions,
+                CAST(SUM(CASE WHEN s.exam_module_id IS NOT NULL AND s.finished_at IS NOT NULL AND s.passed=1 THEN 1 ELSE 0 END) AS SIGNED) AS passed_exams
+         FROM study_sessions s JOIN users u USING(user_id)
+         WHERE u.username=? AND s.started_at >= UTC_DATE() - INTERVAL 370 DAY
+         GROUP BY DATE(s.started_at)
+         ORDER BY DATE(s.started_at)",
     )
     .bind(username)
     .fetch_all(pool)
-    .await?;
-    profile.day_streak = active_day_streak(&days);
-    Ok(Some(profile))
-}
-
-fn active_day_streak(days: &[NaiveDate]) -> i64 {
-    let today = Utc::now().date_naive();
-    let Some(yesterday) = today.pred_opt() else {
-        return 0;
-    };
-    let mut expected = if days.contains(&today) {
-        today
-    } else if days.contains(&yesterday) {
-        yesterday
-    } else {
-        return 0;
-    };
-    let mut streak = 0;
-    for day in days {
-        if *day == expected {
-            streak += 1;
-            if let Some(previous) = expected.pred_opt() {
-                expected = previous
-            } else {
-                break;
-            }
-        } else if *day < expected {
-            break;
-        }
-    }
-    streak
+    .await
 }
 
 pub async fn find_public_decks(

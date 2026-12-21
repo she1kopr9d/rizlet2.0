@@ -14,6 +14,8 @@
 .heading h1 { font-size: clamp(23px, 4vw, 32px); line-height: 1.15; }
 .heading p, .sectionBar p, .dangerCard p { margin: 4px 0 0; color: var(--ink-2); font-size: 14px; }
 .tabs { overflow-x: auto; }
+.tabGroup { display: grid; gap: 7px; margin-top: 16px; }
+.tabGroup h2 { margin: 0 0 1px; color: var(--ink-2); font-size: 11px; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; }
 .tabLabel { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .body { margin-top: 24px; }
 .section, .editor { display: grid; gap: 16px; }
@@ -64,8 +66,8 @@
 .buildInfo > div { display: grid; gap: 4px; }
 .buildInfo dt { color: var(--ink-2); font-size: 14px; }
 .buildInfo dd { margin: 0; overflow-wrap: anywhere; }
-.analyticsPeriod { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 14px; }
-.analyticsPeriod select { min-height: 38px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-md); color: var(--ink); background: var(--surface); }
+.buildActions { display: flex; align-items: center; gap: 8px; }
+.analyticsPeriod { width: 150px; flex: none; }
 .analyticsCards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 12px; }
 .analyticsCard { display: grid; align-content: start; gap: 7px; min-width: 0; padding: 16px; border: 1px solid var(--line-soft); border-radius: var(--r-lg); background: var(--surface); }
 .analyticsCard > span, .analyticsCard small { color: var(--ink-2); font-size: 13px; }
@@ -102,6 +104,18 @@
 .accuracyLine { fill: none; stroke: var(--accent-ink); stroke-linecap: round; stroke-linejoin: round; stroke-width: 3; vector-effect: non-scaling-stroke; }
 .accuracyPoint { fill: var(--surface); stroke: var(--accent-ink); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .analyticsLineDates { grid-column: 2; display: flex; justify-content: space-between; padding-right: 2%; color: var(--ink-3); font-size: 11px; }
+.researchPoint { fill: color-mix(in srgb,var(--accent-ink) 70%,var(--surface)); stroke: var(--surface); stroke-width: 1.5; opacity: .8; vector-effect: non-scaling-stroke; }
+.researchAxis { display: flex; justify-content: space-between; gap: 8px; color: var(--ink-2); font-size: 11px; }
+.researchDescription { margin: -5px 0 0; color: var(--ink-2); font-size: 13px; }
 @media (max-width: 760px) { .analyticsCharts { grid-template-columns: minmax(0, 1fr); } .analyticsTable { min-width: 680px; } }
-@media (max-width: 600px) { .analyticsLineWrap { grid-template-columns: minmax(0, 1fr); } .analyticsLineSummary { grid-template-columns: auto 1fr; align-items: baseline; gap: 2px 9px; } .analyticsLineSummary strong { grid-row: span 2; } .analyticsLineDates { grid-column: 1; } }
+@media (max-width: 600px) { .buildActions { flex-wrap: wrap; justify-content: flex-end; }.analyticsLineWrap { grid-template-columns: minmax(0, 1fr); } .analyticsLineSummary { grid-template-columns: auto 1fr; align-items: baseline; gap: 2px 9px; } .analyticsLineSummary strong { grid-row: span 2; } .analyticsLineDates { grid-column: 1; } }
 .testCode { font-size: 30px; letter-spacing: 0.18em; font-variant-numeric: tabular-nums; }
+.testDescription { max-width: 720px; margin: 10px 0 0; color: var(--ink-2); line-height: 1.55; }
+.testActions { margin-top: 20px; gap: 12px; }
+.researchControls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: end; }
+.researchChartWrap { min-width: 0; padding: 8px 12px 0 0; border: 1px solid var(--line-soft); border-radius: var(--r-lg); background: color-mix(in srgb, var(--surface) 80%, var(--canvas)); }
+.researchExplorerChart { display: block; width: 100%; min-height: 260px; overflow: visible; }
+.researchAxisLine { stroke: var(--line); stroke-width: 1; }
+.researchAxisCaption { fill: var(--ink-2); font-size: 11px; }
+.researchChartMeta { display: flex; justify-content: space-between; gap: 10px; color: var(--ink-2); font-size: 12px; }
+@media (max-width: 760px) { .researchControls { grid-template-columns: minmax(0, 1fr); gap: 9px; } .researchChartWrap { overflow-x: auto; } .researchExplorerChart { min-width: 600px; } .researchChartMeta { flex-direction: column; } }

@@ -1,4 +1,4 @@
-.page { width: 100%; max-width: 1160px; height: calc(100dvh - 2 * var(--s-8)); min-height: 0; box-sizing: border-box; margin: 0 auto; padding: 0; display: grid; grid-template-rows: auto minmax(0,1fr); gap: 16px; overflow: hidden; color: var(--ink); }
+.page { width: 100%; max-width: 1160px; height: calc(100dvh - 2 * var(--s-8)); min-height: 0; box-sizing: border-box; margin: 0 auto; padding: 0; display: grid; grid-template-rows: auto minmax(0,1fr); gap: 14px; overflow: hidden; color: var(--ink); }
 .hero { overflow: hidden; border: 1px solid var(--line-soft); border-radius: 24px; background: var(--surface); }
 .cover { height: 92px; position: relative; overflow: hidden; background: linear-gradient(118deg, color-mix(in srgb,var(--accent) 84%,#123b31), color-mix(in srgb,var(--accent) 44%,#9dcbb6)); }
 .cover:after { content: ''; position: absolute; inset: 0; opacity: .25; background-image: radial-gradient(circle at 20% 30%,white 0 1px,transparent 2px),radial-gradient(circle at 70% 65%,white 0 1px,transparent 2px); background-size: 34px 34px,48px 48px; }
@@ -13,11 +13,22 @@
 .eyebrow { color: var(--accent-ink); font-size: 10px; font-weight: 750; letter-spacing: .12em; }
 .nameBlock h1 { margin: 4px 0 1px; font-size: clamp(24px,4vw,34px); line-height: 1.15; letter-spacing: -.035em; overflow-wrap: anywhere; }
 .nameBlock p { margin: 0; color: var(--ink-2); font-size: 14px; }
+.streakBadge { display: grid; grid-template-columns: auto auto auto; align-items: center; column-gap: 5px; margin: 0 0 4px 10px; padding: 8px 11px; border: 1px solid var(--line-soft); border-radius: 14px; color: var(--ink-3); background: var(--bg-sunken); font-size: 12px; }
+.streakBadge svg { color: var(--ink-3); }
+.streakBadge strong { color: var(--ink-2); font-size: 18px; font-variant-numeric: tabular-nums; }
+.streakBadge small { grid-column: 2 / 4; color: var(--ink-3); font-size: 10px; }
+.streakActive { border-color: color-mix(in srgb,#f97316 28%,var(--line)); background: color-mix(in srgb,#f97316 9%,var(--surface)); }
+.streakActive svg { color: #f97316; fill: #f97316; }
+.streakActive strong { color: #c2410c; }
 .editButton { margin-left: auto; margin-bottom: 4px; }
 .fileInput { display: none; }
-.layout { min-height: 0; display: grid; grid-template-columns: minmax(0,1fr) 270px; align-items: stretch; gap: 16px; }
+.layout { min-height: 0; display: grid; grid-template-columns: minmax(0,1fr) 250px; align-items: stretch; gap: 16px; }
+.mainColumn { min-height: 0; display: grid; grid-template-rows: auto minmax(0,1fr); gap: 14px; }
 .dictionarySection,.statsCard { border: 1px solid var(--line-soft); border-radius: 20px; background: var(--surface); }
 .dictionarySection { min-height: 0; padding: 18px; display: flex; flex-direction: column; overflow: hidden; }
+.profileAside { align-self: start; display: grid; gap: 14px; padding: 17px; border: 1px solid var(--line-soft); border-radius: 18px; color: var(--ink-2); background: var(--surface); font-size: 12px; }
+.profileAside > div { display: flex; align-items: flex-start; gap: 9px; }
+.profileAside svg { flex: none; color: var(--accent-ink); }
 .sectionHead { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .sectionHead h2,.statsTitle h2 { margin: 0; font-size: 20px; letter-spacing: -.025em; }
 .count { min-width: 34px; height: 34px; display: grid; place-items: center; border-radius: 12px; color: var(--accent-ink); background: var(--accent-soft); font-weight: 700; }
@@ -48,5 +59,26 @@
 .joined { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding-top: 15px; border-top: 1px solid var(--line-soft); color: var(--ink-2); font-size: 12px; }
 .saving { display: flex; align-items: center; gap: 6px; margin-top: 12px; color: var(--ink-2); font-size: 11px; }
 .loadingRow { display: flex; align-items: center; gap: 14px; }
-@media(max-width:850px) { .page { height: auto; min-height: 0; overflow: visible; grid-template-rows: auto auto; }.cover { height: 82px; }.layout { grid-template-columns: 1fr; }.statsCard { grid-row: 1; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 0 14px; }.statsTitle,.joined { grid-column: 1/-1; }.stat:nth-of-type(2) { border-top: 1px solid var(--line-soft); }.dictionarySection { min-height: 260px; }.deckGrid { max-height: 44vh; overflow-y: auto; } }
-@media(max-width:560px) { .page { gap: 14px; }.identity { align-items: center; gap: 12px; padding: 0 16px 14px; flex-wrap: wrap; }.avatarWrap { margin-top: -36px; }.nameBlock { flex: 1; padding-top: 5px; }.nameBlock h1 { font-size: 22px; }.nameBlock p { font-size: 13px; }.editButton { margin: 0 0 0 92px; }.dictionarySection { padding: 17px; }.sectionHead h2 { font-size: 18px; }.deckGrid { grid-template-columns: 1fr; }.deckCard { min-height: 126px; }.statsCard { padding: 15px; grid-template-columns: repeat(2,minmax(0,1fr)); }.statsTitle,.joined { grid-column: 1/-1; }.stat { gap: 7px; }.stat strong { font-size: 18px; }.stat div span { font-size: 11px; } }
+.activityCard { min-width: 0; padding: 12px 16px; border: 1px solid var(--line-soft); border-radius: 17px; background: var(--surface); }
+.activityCard header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+.activityCard h2 { margin: 0; font-size: 15px; letter-spacing: -.02em; }
+.activityCard p { margin: 2px 0 0; color: var(--ink-2); font-size: 11px; }
+.activityLegend { display: flex; align-items: center; gap: 4px; color: var(--ink-3); font-size: 10px; white-space: nowrap; }
+.activityLegend i,.heatmapWeek span { width: 10px; height: 10px; flex: none; border-radius: 2px; background: var(--bg-sunken); }
+.activityLegend i[data-level="1"],.heatmapWeek span[data-level="1"] { background: color-mix(in srgb,var(--accent) 25%,var(--surface)); }
+.activityLegend i[data-level="2"],.heatmapWeek span[data-level="2"] { background: color-mix(in srgb,var(--accent) 48%,var(--surface)); }
+.activityLegend i[data-level="3"],.heatmapWeek span[data-level="3"] { background: color-mix(in srgb,var(--accent) 72%,var(--surface)); }
+.activityLegend i[data-level="4"],.heatmapWeek span[data-level="4"] { background: var(--accent); }
+.activityLegend i[data-exam-passed="true"],.heatmapWeek span[data-exam-passed="true"] { background: #eab839; }
+.heatmapScroll { overflow-x: auto; scrollbar-width: thin; }
+.calendarTrack { display: flex; align-items: flex-start; gap: 10px; width: max-content; }
+.weekdayLabels { display: grid; grid-template-rows: 16px repeat(7,10px); gap: 3px; flex: none; color: var(--ink-3); font-size: 9px; line-height: 10px; }
+.weekdaySpacer { display: block; }
+.monthsTrack { display: flex; align-items: flex-start; gap: 16px; width: max-content; }
+.monthBlock { flex: none; }
+.monthBlock h3 { height: 12px; margin: 0 0 7px; color: var(--ink-2); font-size: 11px; font-weight: 650; line-height: 12px; text-align: left; }
+.monthWeeks { display: flex; gap: 3px; }
+.heatmapWeek { display: grid; grid-template-rows: repeat(7,10px); gap: 3px; }
+.heatmapWeek span.inactiveDay { background: transparent; }
+@media(max-width:850px) { .page { height: auto; min-height: 0; overflow: visible; grid-template-rows: auto auto; }.cover { height: 82px; }.layout { grid-template-columns: 1fr; }.mainColumn { grid-template-rows: auto auto; }.profileAside { grid-template-columns: repeat(2,minmax(0,1fr)); }.dictionarySection { min-height: 260px; }.deckGrid { max-height: 44vh; overflow-y: auto; } }
+@media(max-width:560px) { .page { gap: 12px; }.activityCard { padding: 11px; }.activityCard header { flex-wrap: wrap; }.activityLegend { gap: 3px; margin-left: auto; }.activityLegend i { width: 8px; height: 8px; }.heatmapWeek span { width: 9px; height: 9px; }.heatmapWeek { grid-template-rows: repeat(7,9px); }.monthsTrack { gap: 12px; }.calendarTrack { gap: 8px; }.weekdayLabels { grid-template-rows: 16px repeat(7,9px); font-size: 8px; }.monthBlock h3 { font-size: 10px; }.identity { align-items: center; gap: 12px; padding: 0 16px 14px; flex-wrap: wrap; }.avatarWrap { margin-top: -36px; }.nameBlock { flex: 1; padding-top: 5px; }.nameBlock h1 { font-size: 22px; }.nameBlock p { font-size: 13px; }.streakBadge { margin-left: 0; }.editButton { margin: 0 0 0 92px; }.dictionarySection { padding: 17px; }.sectionHead h2 { font-size: 18px; }.deckGrid { grid-template-columns: 1fr; }.deckCard { min-height: 126px; }.profileAside { padding: 14px; grid-template-columns: 1fr; } }

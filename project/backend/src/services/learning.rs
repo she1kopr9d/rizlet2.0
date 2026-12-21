@@ -220,7 +220,7 @@ pub async fn answer_exam(
             "Время ответа должно быть от 0 до 24 часов".into(),
         ));
     }
-    crate::repositories::exams::answer(
+    let outcome = crate::repositories::exams::answer(
         &state.db,
         user_id,
         module_id,
@@ -229,7 +229,14 @@ pub async fn answer_exam(
         elapsed_sec,
     )
     .await
-    .map_err(map_exam_db)
+    .map_err(map_exam_db)?;
+    if outcome.newly_finished && outcome.result.as_ref().is_some_and(|result| !result.passed) {
+        if let Err(error) = crate::repositories::streaks::recalculate_user(&state.db, user_id).await
+        {
+            tracing::error!(user_id, %error, "Failed to update daily streak after failed exam");
+        }
+    }
+    Ok(outcome)
 }
 
 fn map_exam_db(error: sqlx::Error) -> ServiceError {
@@ -431,12 +438,16 @@ pub async fn complete_lesson(
     user_id: u64,
     lesson_id: u64,
 ) -> Result<LessonResult, ServiceError> {
-    learning::complete_lesson(&state.db, user_id, lesson_id)
+    let result = learning::complete_lesson(&state.db, user_id, lesson_id)
         .await
         .map_err(map_db)?
         .ok_or(ServiceError::Conflict(
             "Ответьте на все задания урока по порядку",
-        ))
+        ))?;
+    if let Err(error) = crate::repositories::streaks::recalculate_user(&state.db, user_id).await {
+        tracing::error!(user_id, %error, "Failed to update daily streak after lesson completion");
+    }
+    Ok(result)
 }
 
 fn validate_meanings(count: usize) -> Result<(), ServiceError> {

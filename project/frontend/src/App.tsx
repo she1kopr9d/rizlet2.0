@@ -79,6 +79,8 @@ export default function App() {
                     <Route path="/settings/sessions" element={<SessionsPage />} />
                     <Route path="/:username" element={<PublicProfileRoute />} />
                     <Route path="/admin" element={<AdminLayout />}>
+                        <Route path="reference" element={null} />
+                        <Route path="technical" element={null} />
                         <Route path="users" element={<UsersPage />} />
                         <Route path="build-info" element={<BuildInfoPage />} />
                         <Route path="testing" element={<TestToolsPage />} />

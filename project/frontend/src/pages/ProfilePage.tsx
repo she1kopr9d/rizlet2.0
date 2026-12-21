@@ -1,10 +1,10 @@
 import { deckDirection } from '../lib/deck-languages'
 import { useEffect, useRef, useState } from 'react'
-import { BookOpen, CalendarDays, Camera, Flame, Layers3, Sparkles } from 'lucide-react'
+import { BookOpen, CalendarDays, Camera, Flame } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Alert, Avatar, Button, Loader, Skeleton } from '../components/ui'
 import { me_api } from '../api/auth/me'
-import { avatarUrl, changeAvatar, get_public_decks, get_public_profile, type PublicDeck, type PublicProfile } from '../api/profiles'
+import { avatarUrl, changeAvatar, get_own_activity, get_public_activity, get_public_decks, get_public_profile, type ActivityDay, type PublicDeck, type PublicProfile } from '../api/profiles'
 import s from './ProfilePage.module.css'
 
 type State =
@@ -19,6 +19,8 @@ export default function ProfilePage({ username }: { username?: string }) {
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [busy, setBusy] = useState(false)
   const [avatarError, setAvatarError] = useState('')
+  const [activity, setActivity] = useState<ActivityDay[]>([])
+  const [maxStreak, setMaxStreak] = useState(0)
 
   useEffect(() => {
     let alive = true
@@ -27,6 +29,15 @@ export default function ProfilePage({ username }: { username?: string }) {
         const name = username ?? (await me_api()).username
         const [profile, decks] = await Promise.all([get_public_profile(name), get_public_decks(name)])
         if (alive) setState({ kind: 'success', profile, decks })
+        try {
+          if (ownProfile) {
+            const summary = await get_own_activity()
+            if (alive) { setActivity(summary.days); setMaxStreak(summary.max_day_streak) }
+          } else {
+            const days = await get_public_activity(name)
+            if (alive) { setActivity(days); setMaxStreak(0) }
+          }
+        } catch { if (alive) { setActivity([]); setMaxStreak(0) } }
       } catch (reason) {
         if (!alive) return
         if (reason instanceof Error && /404|не найден/i.test(reason.message)) setState({ kind: 'not_found' })
@@ -35,7 +46,7 @@ export default function ProfilePage({ username }: { username?: string }) {
     }
     void load()
     return () => { alive = false }
-  }, [username])
+  }, [username, ownProfile])
 
   async function updateAvatar(file: File | null) {
     if (busy || state.kind !== 'success') return
@@ -66,7 +77,8 @@ export default function ProfilePage({ username }: { username?: string }) {
       <div className={s.cover}><div className={s.coverGlow} /><span className={s.coverMark}>r</span></div>
       <div className={s.identity}>
         <div className={s.avatarWrap}><Avatar name={profile.display_name} src={avatarUrl(profile.avatar_asset_id)} size={104} />{ownProfile&&<button className={s.avatarEdit} type="button" aria-label="Изменить фото профиля" onClick={()=>picker.current?.click()} disabled={busy}><Camera size={16}/></button>}</div>
-        <div className={s.nameBlock}><span className={s.eyebrow}>ПРОФИЛЬ УЧЕНИКА</span><h1>{profile.display_name}</h1><p>@{profile.username}</p></div>
+        <div className={s.nameBlock}><h1>{profile.display_name}</h1><p>@{profile.username}</p></div>
+        <div className={`${s.streakBadge} ${profile.day_streak > 0 ? s.streakActive : ''}`} title={profile.day_streak > 0 ? 'Серия активна' : 'Серия не активна'}><Flame size={19} aria-hidden="true"/><strong>{profile.day_streak}</strong><span>дней</span>{ownProfile&&<small>рекорд {maxStreak}</small>}</div>
         {ownProfile&&<Button className={s.editButton} variant="secondary" size="sm" loading={busy} onClick={()=>picker.current?.click()}>{profile.avatar_asset_id?'Изменить фото':'Добавить фото'}</Button>}
       </div>
     </header>
@@ -75,22 +87,62 @@ export default function ProfilePage({ username }: { username?: string }) {
     {avatarError&&<Alert tone="danger" title="Фото не изменено">{avatarError}</Alert>}
 
     <div className={s.layout}>
-      <section className={s.dictionarySection}>
-        <div className={s.sectionHead}><h2>{ownProfile?'Мои словари':'Словари пользователя'}</h2><span className={s.count}>{profile.public_deck_count}</span></div>
-        {state.decks.length ? <div className={s.deckGrid}>{state.decks.map(deck=><Link className={s.deckCard} key={deck.deck_id} to={`/decks/${deck.deck_id}`}>
-          <span className={s.deckLanguages}>{deckDirection(deck)}</span><h3>{deck.title}</h3><span className={s.deckMeta}><BookOpen size={14}/>{deck.card_count} карточек</span>
-          {deck.tags&&<div className={s.tags}>{deck.tags.split(', ').slice(0,3).map(tag=><span key={tag}>#{tag}</span>)}</div>}
-        </Link>)}</div> : <div className={s.empty}><div className={s.emptyIcon}><BookOpen size={21}/></div><h3>Публичных словарей пока нет</h3><p>{ownProfile?'Опубликуйте словарь, чтобы он появился в профиле.':'Автор пока не поделился словарями.'}</p>{ownProfile&&<Link to="/decks/mine">Открыть мои словари <span>→</span></Link>}</div>}
-      </section>
-
-      <aside className={s.statsCard}>
-        <div className={s.statsTitle}><span className={s.statsIcon}><Sparkles size={17}/></span><div><span className={s.eyebrow}>ПРОГРЕСС</span><h2>На Rizlet</h2></div></div>
-        <div className={s.stat}><span className={s.statIcon}><Layers3 size={17}/></span><div><strong>{profile.public_deck_count}</strong><span>публичных словарей</span></div></div>
-        <div className={s.stat}><span className={s.statIcon}><BookOpen size={17}/></span><div><strong>{profile.public_card_count}</strong><span>карточек опубликовано</span></div></div>
-        <div className={s.stat}><span className={s.statIcon}><Flame size={17}/></span><div><strong>{profile.day_streak}</strong><span>дней подряд</span></div></div>
-        <div className={s.joined}><CalendarDays size={15}/><span>На Rizlet с {joined}</span></div>
+      <div className={s.mainColumn}>
+        <ActivityHeatmap days={activity} />
+        <section className={s.dictionarySection}>
+          <div className={s.sectionHead}><h2>{ownProfile?'Мои словари':'Словари пользователя'}</h2><span className={s.count}>{profile.public_deck_count}</span></div>
+          {state.decks.length ? <div className={s.deckGrid}>{state.decks.map(deck=><Link className={s.deckCard} key={deck.deck_id} to={`/decks/${deck.deck_id}`}>
+            <span className={s.deckLanguages}>{deckDirection(deck)}</span><h3>{deck.title}</h3><span className={s.deckMeta}><BookOpen size={14}/>{deck.card_count} карточек</span>
+            {deck.tags&&<div className={s.tags}>{deck.tags.split(', ').slice(0,3).map(tag=><span key={tag}>#{tag}</span>)}</div>}
+          </Link>)}</div> : <div className={s.empty}><div className={s.emptyIcon}><BookOpen size={21}/></div><h3>Публичных словарей пока нет</h3><p>{ownProfile?'Опубликуйте словарь, чтобы он появился в профиле.':'Автор пока не поделился словарями.'}</p>{ownProfile&&<Link to="/decks/mine">Открыть мои словари <span>→</span></Link>}</div>}
+        </section>
+      </div>
+      <aside className={s.profileAside}>
+        <div><CalendarDays size={16}/><span>На Rizlet с {joined}</span></div>
+        <div><BookOpen size={16}/><span>{profile.public_card_count} карточек опубликовано</span></div>
         {busy&&<span className={s.saving} role="status"><Loader size={13}/>Сохраняем фото</span>}
       </aside>
     </div>
   </main>
+}
+
+function ActivityHeatmap({ days }: { days: ActivityDay[] }) {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const byDate = new Map(days.map(day => [day.date, { sessions: day.sessions, passedExams: day.passed_exams }]))
+  const months = Array.from({ length: 12 }, (_, index) => {
+    const first = new Date(today.getFullYear(), today.getMonth() - 11 + index, 1)
+    const last = new Date(first.getFullYear(), first.getMonth() + 1, 0)
+    const cursor = new Date(first)
+    const mondayFirstOffset = (first.getDay() + 6) % 7
+    cursor.setDate(1 - mondayFirstOffset)
+    const weeks: { date: Date; inMonth: boolean; count: number; passedExams: number }[][] = []
+    while (cursor <= last) {
+      const week = Array.from({ length: 7 }, (_, weekday) => {
+        const date = new Date(cursor)
+        date.setDate(cursor.getDate() + weekday)
+        const inMonth = date.getMonth() === first.getMonth() && date.getFullYear() === first.getFullYear()
+        const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+        const activity = inMonth ? byDate.get(key) : undefined
+        return { date, inMonth, count: activity?.sessions ?? 0, passedExams: activity?.passedExams ?? 0 }
+      })
+      weeks.push(week)
+      cursor.setDate(cursor.getDate() + 7)
+    }
+    let label = new Intl.DateTimeFormat('ru-RU', { month: 'short' }).format(first).replace(/\.$/, '')
+    label = label[0].toLocaleUpperCase('ru-RU') + label.slice(1)
+    return { key: `${first.getFullYear()}-${first.getMonth()}`, label, weeks }
+  })
+  const total = months.reduce((sum, month) => sum + month.weeks.flat().reduce((monthTotal, cell) => monthTotal + (cell.inMonth ? cell.count : 0), 0), 0)
+  return <section className={s.activityCard} aria-label="Учебная активность за год">
+    <header><div><h2>Учебная активность</h2><p>{total} занятий за последние 12 месяцев</p></div><div className={s.activityLegend}><span>Меньше</span>{[0, 1, 2, 3, 4].map(level => <i key={level} data-level={level} />)}<span>Больше</span><i data-exam-passed="true"/><span>Экзамен</span></div></header>
+    <div className={s.heatmapScroll}><div className={s.calendarTrack}><div className={s.weekdayLabels} aria-hidden="true"><span className={s.weekdaySpacer}/>{['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map(day => <span key={day}>{day}</span>)}</div><div className={s.monthsTrack}>{months.map(month => <section className={s.monthBlock} key={month.key} aria-label={month.label}>
+      <h3>{month.label}</h3>
+      <div className={s.monthWeeks}>{month.weeks.map((week, weekIndex) => <div className={s.heatmapWeek} key={`${month.key}-${weekIndex}`}>{week.map(cell => {
+        if (!cell.inMonth) return <span key={cell.date.toISOString()} className={s.inactiveDay} aria-hidden="true" />
+        const level = cell.count === 0 ? 0 : cell.count === 1 ? 1 : cell.count <= 3 ? 2 : cell.count <= 6 ? 3 : 4
+        return <span key={cell.date.toISOString()} data-level={level} data-exam-passed={cell.passedExams > 0} title={`${cell.date.toLocaleDateString('ru-RU')}: ${cell.count} занятий${cell.passedExams ? ` · успешно сдано экзаменов: ${cell.passedExams}` : ''}`} aria-label={`${cell.count} занятий${cell.passedExams ? `, успешно сдано экзаменов: ${cell.passedExams}` : ''}`} />
+      })}</div>)}</div>
+    </section>)}</div></div></div>
+  </section>
 }

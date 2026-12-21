@@ -276,6 +276,124 @@ pub async fn reset(state: &AppState) -> Result<TestUserCredentials, ServiceError
     })
 }
 
+pub async fn delete_test_user(state: &AppState) -> Result<bool, ServiceError> {
+    let mut tx = state.db.begin().await?;
+    let existing: Option<(u64, String)> =
+        sqlx::query_as("SELECT user_id,email FROM users WHERE username=? FOR UPDATE")
+            .bind(TEST_USERNAME)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let Some((user_id, email)) = existing else {
+        return Ok(false);
+    };
+    if email != TEST_EMAIL {
+        return Err(ServiceError::Conflict(
+            "Логин test-user занят другой учётной записью; удаление отменено",
+        ));
+    }
+
+    let shared_data: bool = sqlx::query_scalar(
+        "SELECT EXISTS(
+            SELECT 1 FROM decks d WHERE (d.owner_id=? OR d.creator_id=?) AND (
+                d.is_public=1 OR (d.creator_id=? AND d.owner_id<>?)
+                OR EXISTS(SELECT 1 FROM decks child WHERE child.parent_deck_id=d.deck_id)
+                OR EXISTS(SELECT 1 FROM module_decks md JOIN modules m USING(module_id) WHERE md.deck_id=d.deck_id AND m.user_id<>?)
+                OR EXISTS(SELECT 1 FROM deck_subscriptions ds WHERE ds.deck_id=d.deck_id AND ds.user_id<>?)
+                OR EXISTS(SELECT 1 FROM cards c JOIN blocks b USING(card_id) JOIN block_progress bp USING(block_id) WHERE c.deck_id=d.deck_id AND bp.user_id<>?)
+                OR EXISTS(SELECT 1 FROM cards c JOIN blocks b USING(card_id) JOIN answers a USING(block_id) JOIN study_sessions ss USING(session_id) WHERE c.deck_id=d.deck_id AND ss.user_id<>?)
+                OR EXISTS(SELECT 1 FROM cards c JOIN blocks b USING(card_id) JOIN lesson_tasks lt USING(block_id) JOIN lessons l USING(lesson_id) JOIN modules m USING(module_id) WHERE c.deck_id=d.deck_id AND m.user_id<>?)
+            )
+        ) OR EXISTS(
+            SELECT 1 FROM assets a WHERE a.uploader_id=? AND (
+                EXISTS(SELECT 1 FROM blocks b JOIN cards c USING(card_id) JOIN decks d USING(deck_id) WHERE b.asset_id=a.asset_id AND (d.owner_id<>? OR d.creator_id<>?))
+                OR EXISTS(SELECT 1 FROM users u WHERE u.avatar_asset_id=a.asset_id AND u.user_id<>?)
+            )
+        )",
+    )
+    .bind(user_id).bind(user_id).bind(user_id).bind(user_id)
+    .bind(user_id).bind(user_id).bind(user_id).bind(user_id).bind(user_id)
+    .bind(user_id).bind(user_id).bind(user_id).bind(user_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if shared_data {
+        return Err(ServiceError::Conflict(
+            "Тестовые материалы используются другими аккаунтами; удаление отменено",
+        ));
+    }
+
+    invalidate_login_challenges(state, user_id).await?;
+    sqlx::query("UPDATE users SET avatar_asset_id=NULL WHERE user_id=?")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM user_roles WHERE user_id=?")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "DELETE a FROM answers a JOIN study_sessions ss USING(session_id) WHERE ss.user_id=?",
+    )
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("DELETE FROM lesson_completions WHERE user_id=?")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM study_sessions WHERE user_id=?")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM lesson_tasks WHERE lesson_id IN (SELECT lesson_id FROM lessons WHERE module_id IN (SELECT module_id FROM modules WHERE user_id=?))")
+        .bind(user_id).execute(&mut *tx).await?;
+    sqlx::query(
+        "DELETE FROM exams WHERE module_id IN (SELECT module_id FROM modules WHERE user_id=?)",
+    )
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("DELETE FROM module_decks WHERE module_id IN (SELECT module_id FROM modules WHERE user_id=?)")
+        .bind(user_id).execute(&mut *tx).await?;
+    sqlx::query(
+        "DELETE FROM lessons WHERE module_id IN (SELECT module_id FROM modules WHERE user_id=?)",
+    )
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("DELETE FROM modules WHERE user_id=?")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM block_progress WHERE user_id=?")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM deck_subscriptions WHERE user_id=?")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    remove_unused_private_decks(&mut tx, user_id).await?;
+    sqlx::query("DELETE FROM refresh_tokens WHERE user_id=?")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM learning_settings WHERE user_id=?")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM user_stats WHERE user_id=?")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM users WHERE user_id=?")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    tracing::info!(user_id, "Administrator deleted test user and test data");
+    Ok(true)
+}
+
 async fn ensure_demo_decks(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     user_id: u64,
@@ -550,7 +668,7 @@ async fn seed_failed_exam(
     for (index, block_id) in block_ids.iter().enumerate() {
         sqlx::query(
             "INSERT INTO answers(session_id,sequence_no,block_id,response_text,elapsed_sec,is_correct,quality,weight_used)
-            VALUES (?,?,?,'incorrect demo answer',54,0,3.5,1)",
+            VALUES (?,?,?,'incorrect demo answer',54,0,0,1)",
         )
         .bind(session_id)
         .bind((index + 1) as u32)

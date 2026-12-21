@@ -1,7 +1,7 @@
 // src/app/layout/AppLayout.tsx
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { LogOut, Menu as MenuIcon, Moon, Sun, Ellipsis, Settings2, UserRound, ChevronDown } from 'lucide-react'
+import { LogOut, Menu as MenuIcon, Moon, Sun, Ellipsis, Settings2, UserRound, ChevronDown, FolderTree, Wrench } from 'lucide-react'
 import { cn } from '../lib/format'
 import { Alert, Avatar, Button, Drawer, IconButton, Loader, Menu, type MenuItem } from '../components/ui'
 import { is_authorized, logout } from '../services/_token_service'
@@ -10,6 +10,7 @@ import { me_api } from '../api/auth/me'
 import { avatarUrl } from '../api/profiles'
 import { useResource } from '../hooks/useResource'
 import { useTheme } from './useTheme'
+import { adminTabs } from '../features/admin/access'
 import s from './AppLayout.module.css'
 
 function Brand() {
@@ -22,8 +23,12 @@ function Brand() {
 }
 
 function NavList({ onNavigate, permissions = [] }: { onNavigate?: () => void; permissions?: string[] }) {
-    const showAdmin = permissions.some(permission => ['admin.panel', 'users.read', 'roles.manage'].includes(permission))
-    const showAnalytics = permissions.includes('analytics.view')
+  const { pathname, search } = useLocation()
+  const showAdmin = permissions.some(permission => ['admin.panel', 'users.read', 'roles.manage'].includes(permission))
+  const showAnalytics = permissions.includes('analytics.view')
+  const inAnalytics = pathname.startsWith('/admin/analytics')
+  const visibleAdminTabs = adminTabs.filter(tab => permissions.includes(tab.permission) && (!tab.additionalPermission || permissions.includes(tab.additionalPermission)))
+  const analyticsView = new URLSearchParams(search).get('view') === 'research' ? 'research' : 'system'
   return (
     <nav aria-label="Разделы" className={s.nav}>
       <NavLink to={catalogItem.to} end={catalogItem.end} onClick={onNavigate}
@@ -31,16 +36,33 @@ function NavList({ onNavigate, permissions = [] }: { onNavigate?: () => void; pe
         <catalogItem.icon size={16} aria-hidden="true" /><span>{catalogItem.label}</span>
       </NavLink>
       {navGroups.map(group => <NavGroup key={group.label} group={group} onNavigate={onNavigate} />)}
-      {showAdmin && <NavLink to={adminItem.to} onClick={onNavigate}
-        className={({ isActive }) => cn(s.navLink, isActive && s.navLinkActive)}>
-        <adminItem.icon size={16} aria-hidden="true" /><span>{adminItem.label}</span>
-      </NavLink>}
-      {showAnalytics && <NavLink to={analyticsItem.to} onClick={onNavigate}
-        className={({ isActive }) => cn(s.navLink, isActive && s.navLinkActive)}>
-        <analyticsItem.icon size={16} aria-hidden="true" /><span>{analyticsItem.label}</span>
-      </NavLink>}
+      {showAdmin && <CollapsibleWorkspace label={adminItem.label} icon={adminItem.icon} active={pathname.startsWith('/admin') && !inAnalytics} onNavigate={onNavigate} items={[
+        ...(visibleAdminTabs.some(tab => tab.group === 'reference') ? [{ to: '/admin/reference', label: 'Справочники', icon: FolderTree, active: pathname.startsWith('/admin/reference') || visibleAdminTabs.some(tab => tab.group === 'reference' && (pathname === tab.to || pathname.startsWith(tab.to + '/'))) }] : []),
+        ...(visibleAdminTabs.some(tab => tab.group === 'technical') ? [{ to: '/admin/technical', label: 'Техническое', icon: Wrench, active: pathname.startsWith('/admin/technical') || visibleAdminTabs.some(tab => tab.group === 'technical' && pathname === tab.to) }] : []),
+      ]} />}
+      {showAnalytics && <CollapsibleWorkspace label={analyticsItem.label} icon={analyticsItem.icon} active={inAnalytics} onNavigate={onNavigate} items={[
+        { to: '/admin/analytics?view=system', label: 'Аналитика системы', active: analyticsView === 'system' },
+        { to: '/admin/analytics?view=research', label: 'Исследовательская аналитика', active: analyticsView === 'research' },
+      ]} />}
     </nav>
   )
+}
+
+function CollapsibleWorkspace({ label, icon: Icon, active, items, onNavigate }: {
+  label: string
+  icon: typeof adminItem.icon
+  active: boolean
+  items: { to: string; label: string; icon?: typeof FolderTree; active: boolean }[]
+  onNavigate?: () => void
+}) {
+  const [open, setOpen] = useState(active)
+  useEffect(() => { if (active) setOpen(true) }, [active])
+  return <section className={cn(s.navGroup, active && s.navGroupActive)}>
+    <button type="button" className={s.navGroupToggle} aria-expanded={open} onClick={() => setOpen(value => !value)}>
+      <Icon size={16} aria-hidden="true"/><span>{label}</span><ChevronDown size={15} className={cn(s.navChevron, open && s.navChevronOpen)} aria-hidden="true"/>
+    </button>
+    {open && <div className={s.navChildren}>{items.map(({ to, label: itemLabel, icon: ItemIcon, active: itemActive }) => <Link key={to} to={to} onClick={onNavigate} aria-current={itemActive ? 'page' : undefined} className={cn(s.navLink, s.navChild, itemActive && s.navLinkActive)}>{ItemIcon&&<ItemIcon size={15} aria-hidden="true"/>}<span>{itemLabel}</span></Link>)}</div>}
+  </section>
 }
 
 function NavGroup({ group, onNavigate }: { group: typeof navGroups[number]; onNavigate?: () => void }) {

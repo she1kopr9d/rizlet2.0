@@ -583,7 +583,7 @@ impl ExamFinishedObserver {
         sqlx::query(
             "UPDATE user_stats
             SET max_exam_streak=GREATEST(max_exam_streak,IF(?,exam_streak+1,exam_streak)),
-                exam_streak=IF(?,exam_streak+1,0),last_activity_date=CURDATE()
+                exam_streak=IF(?,exam_streak+1,0)
             WHERE user_id=?",
         )
         .bind(event.passed)

@@ -43,6 +43,11 @@ git -C "$repository" checkout --detach "$revision"
 project="$repository/project"
 installed_script="$HOME/.local/lib/rizlet/deploy.sh"
 revision_script="$project/devops/deploy/deploy.sh"
+install -d "$HOME/.local/lib/rizlet" "$HOME/.config/systemd/user"
+install -m 755 "$project/devops/deploy/deploy-trigger.py" "$HOME/.local/lib/rizlet/deploy-trigger.py"
+install -m 644 "$project/devops/deploy/rizlet-deploy-trigger.service" "$HOME/.config/systemd/user/rizlet-deploy-trigger.service"
+systemctl --user daemon-reload
+systemctl --user enable --now rizlet-deploy-trigger.service
 # Update the copy used by systemd only from a revision that passed CI.
 if [[ "$0" -ef "$installed_script" ]] && ! cmp -s "$revision_script" "$installed_script"; then
     next_script=$(mktemp "${installed_script}.XXXXXX")
@@ -102,9 +107,11 @@ podman run --rm --network rizlet --env-file "$config_dir/mysql.env" \
 
 start_application() {
     local version=$1
+    local trigger_socket="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/rizlet-deploy-trigger.sock"
     podman run --detach --replace --name rizlet-backend --network rizlet \
         --network-alias backend --restart unless-stopped \
         --env-file "$config_dir/backend.env" --env RIZLET_ENVIRONMENT=production \
+        --volume "$trigger_socket:/run/rizlet-deploy-trigger.sock:rw" \
         "localhost/rizlet-backend:$version" &&
     podman run --detach --replace --name rizlet-frontend --network rizlet \
         --restart unless-stopped --publish "$listen:80" "localhost/rizlet-frontend:$version"

@@ -1,0 +1,11 @@
+[Unit]
+Description=Receive authenticated Rizlet deployment requests from the backend container
+After=default.target
+
+[Service]
+ExecStart=%h/.local/lib/rizlet/deploy-trigger.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

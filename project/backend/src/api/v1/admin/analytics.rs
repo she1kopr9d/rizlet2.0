@@ -51,6 +51,16 @@ pub async fn users(
     )
 }
 
+pub async fn research(
+    State(state): State<AppState>,
+    _: Requires<AnalyticsView>,
+    Query(query): Query<PeriodQuery>,
+) -> ApiResult<repository::ResearchSummary> {
+    Ok(ApiResponse::ok(
+        repository::research(&state.db, period_days(&query)?).await?,
+    ))
+}
+
 pub async fn user(
     State(state): State<AppState>,
     _: Requires<AnalyticsView>,

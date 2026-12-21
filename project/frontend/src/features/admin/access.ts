@@ -3,13 +3,13 @@ import { Users, Shield, KeyRound, Library, GraduationCap, Info, FlaskConical } f
 import type { MeResponse } from '../../api/auth/me';
 
 export const adminTabs = [
-  { to: '/admin/users', label: 'Пользователи', icon: Users, permission: 'users.read' },
-  { to: '/admin/materials', label: 'Материалы', icon: Library, permission: 'admin.panel' },
-  { to: '/admin/learning', label: 'Обучение', icon: GraduationCap, permission: 'admin.panel', additionalPermission: 'users.read' },
-  { to: '/admin/roles', label: 'Роли', icon: Shield, permission: 'roles.manage' },
-  { to: '/admin/permissions', label: 'Права', icon: KeyRound, permission: 'roles.manage' },
-  { to: '/admin/build-info', label: 'О сборке', icon: Info, permission: 'admin.panel' },
-  { to: '/admin/testing', label: 'Тестирование', icon: FlaskConical, permission: 'admin.panel' },
+  { to: '/admin/users', label: 'Пользователи', icon: Users, permission: 'users.read', group: 'reference' },
+  { to: '/admin/materials', label: 'Материалы', icon: Library, permission: 'admin.panel', group: 'reference' },
+  { to: '/admin/learning', label: 'Обучение', icon: GraduationCap, permission: 'admin.panel', additionalPermission: 'users.read', group: 'reference' },
+  { to: '/admin/roles', label: 'Роли', icon: Shield, permission: 'roles.manage', group: 'reference' },
+  { to: '/admin/permissions', label: 'Права', icon: KeyRound, permission: 'roles.manage', group: 'reference' },
+  { to: '/admin/testing', label: 'Тестирование', icon: FlaskConical, permission: 'admin.panel', group: 'technical' },
+  { to: '/admin/build-info', label: 'О сборке', icon: Info, permission: 'admin.panel', group: 'technical' },
 ];
 
 export function useSessionProfile() {

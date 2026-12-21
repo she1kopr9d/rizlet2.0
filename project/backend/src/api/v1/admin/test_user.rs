@@ -56,3 +56,18 @@ pub async fn issue_code(
     };
     ([(header::CACHE_CONTROL, "no-store")], response)
 }
+
+pub async fn delete(
+    State(state): State<AppState>,
+    admin: Requires<AdminPanel>,
+) -> impl IntoResponse {
+    tracing::info!(
+        admin_id = admin.user_id,
+        "Administrator requested test-user deletion"
+    );
+    let response = match test_user::delete_test_user(&state).await {
+        Ok(deleted) => Ok(ApiResponse::ok(deleted)),
+        Err(error) => Err(crate::api::error::ApiError::from(error)),
+    };
+    ([(header::CACHE_CONTROL, "no-store")], response)
+}

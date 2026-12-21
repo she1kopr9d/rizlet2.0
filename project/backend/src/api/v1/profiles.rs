@@ -20,9 +20,36 @@ use axum::{
 
 pub fn routes() -> Router<AppState> {
     Router::new()
+        .route("/me/activity", get(my_activity))
+        .route("/{username}/activity", get(public_activity))
         .route("/{username}", get(get_profile))
         .route("/{username}/decks", get(get_public_decks))
         .route("/avatars/{asset}", get(avatar))
+}
+
+async fn public_activity(
+    State(state): State<AppState>,
+    Path(username): Path<String>,
+) -> ApiResult<Vec<user_repo::ActivityDay>> {
+    Ok(ApiResponse::ok(
+        user_repo::public_activity_days(&state.db, &username).await?,
+    ))
+}
+
+async fn my_activity(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> ApiResult<MyActivityResponse> {
+    Ok(ApiResponse::ok(MyActivityResponse {
+        days: user_repo::activity_days(&state.db, user.id).await?,
+        max_day_streak: user_repo::max_day_streak(&state.db, user.id).await?,
+    }))
+}
+
+#[derive(serde::Serialize)]
+pub struct MyActivityResponse {
+    days: Vec<user_repo::ActivityDay>,
+    max_day_streak: u32,
 }
 
 async fn get_public_decks(
