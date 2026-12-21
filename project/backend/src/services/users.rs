@@ -51,8 +51,11 @@ pub async fn delete(state: &AppState, actor: u64, id: u64) -> Result<(), Service
         ));
     }
     let deleted = match user_repo::delete(&state.db, id).await {
-        Err(sqlx::Error::Database(e)) if e.is_foreign_key_violation() =>
-            return Err(ServiceError::Conflict("У пользователя есть связанные материалы")),
+        Err(sqlx::Error::Database(e)) if e.is_foreign_key_violation() => {
+            return Err(ServiceError::Conflict(
+                "У пользователя есть связанные материалы",
+            ));
+        }
         result => result?,
     };
     if !deleted {

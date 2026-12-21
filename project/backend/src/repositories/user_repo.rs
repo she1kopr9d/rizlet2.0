@@ -1,10 +1,12 @@
 use crate::models::user::User;
-use chrono::{NaiveDate,Utc};
+use chrono::{NaiveDate, Utc};
 use sqlx::MySqlPool;
 
 pub async fn find_by_username(pool: &MySqlPool, username: &str) -> sqlx::Result<Option<User>> {
     sqlx::query_as::<_, User>(
-        "SELECT user_id AS id, display_name, avatar_asset_id, username, password_hash, email, created_at FROM users WHERE username = ?",
+        "SELECT user_id AS id, display_name, avatar_asset_id, username, password_hash, email, created_at
+        FROM users
+        WHERE username = ?",
     )
     .bind(username)
     .fetch_optional(pool)
@@ -15,40 +17,75 @@ pub async fn find_public_profile(
     pool: &MySqlPool,
     username: &str,
 ) -> sqlx::Result<Option<crate::models::user::PublicProfile>> {
-    let profile:Option<crate::models::user::PublicProfile>=sqlx::query_as("SELECT u.username,u.display_name,u.avatar_asset_id,u.created_at,
+    let profile:Option<crate::models::user::PublicProfile>=sqlx::query_as(
+        "SELECT u.username,u.display_name,u.avatar_asset_id,u.created_at,
         (SELECT COUNT(*) FROM decks d WHERE d.creator_id=u.user_id AND d.owner_id=u.user_id AND d.is_public=1) public_deck_count,
         (SELECT COUNT(*) FROM cards c JOIN decks d USING(deck_id) WHERE d.creator_id=u.user_id AND d.owner_id=u.user_id AND d.is_public=1) public_card_count,
         0 day_streak
-        FROM users u WHERE u.username=?")
+        FROM users u WHERE u.username=?",
+    )
         .bind(username)
         .fetch_optional(pool)
         .await?;
-    let Some(mut profile)=profile else{return Ok(None)};
-    let days:Vec<NaiveDate>=sqlx::query_scalar("SELECT DATE(s.started_at) FROM study_sessions s JOIN users u USING(user_id) WHERE u.username=? GROUP BY DATE(s.started_at) ORDER BY DATE(s.started_at) DESC LIMIT 366")
-        .bind(username).fetch_all(pool).await?;
-    profile.day_streak=active_day_streak(&days);
+    let Some(mut profile) = profile else {
+        return Ok(None);
+    };
+    let days: Vec<NaiveDate> = sqlx::query_scalar(
+        "SELECT DATE(s.started_at)
+        FROM study_sessions s
+        JOIN users u USING(user_id)
+        WHERE u.username=?
+        GROUP BY DATE(s.started_at)
+        ORDER BY DATE(s.started_at) DESC
+        LIMIT 366",
+    )
+    .bind(username)
+    .fetch_all(pool)
+    .await?;
+    profile.day_streak = active_day_streak(&days);
     Ok(Some(profile))
 }
 
-fn active_day_streak(days:&[NaiveDate])->i64{
-    let today=Utc::now().date_naive();
-    let Some(yesterday)=today.pred_opt() else{return 0};
-    let mut expected=if days.contains(&today){today}else if days.contains(&yesterday){yesterday}else{return 0};
-    let mut streak=0;
+fn active_day_streak(days: &[NaiveDate]) -> i64 {
+    let today = Utc::now().date_naive();
+    let Some(yesterday) = today.pred_opt() else {
+        return 0;
+    };
+    let mut expected = if days.contains(&today) {
+        today
+    } else if days.contains(&yesterday) {
+        yesterday
+    } else {
+        return 0;
+    };
+    let mut streak = 0;
     for day in days {
-        if *day==expected {streak+=1;if let Some(previous)=expected.pred_opt(){expected=previous}else{break}}
-        else if *day<expected {break}
+        if *day == expected {
+            streak += 1;
+            if let Some(previous) = expected.pred_opt() {
+                expected = previous
+            } else {
+                break;
+            }
+        } else if *day < expected {
+            break;
+        }
     }
     streak
 }
 
-pub async fn find_public_decks(pool:&MySqlPool,username:&str)->sqlx::Result<Vec<crate::models::user::PublicDeck>>{
-    sqlx::query_as("SELECT d.deck_id,d.title,d.source_code,d.target_code,
+pub async fn find_public_decks(
+    pool: &MySqlPool,
+    username: &str,
+) -> sqlx::Result<Vec<crate::models::user::PublicDeck>> {
+    sqlx::query_as(
+        "SELECT d.deck_id,d.title,d.source_code,d.target_code,
         (SELECT COUNT(*) FROM cards c WHERE c.deck_id=d.deck_id) card_count,
         COALESCE((SELECT GROUP_CONCAT(t.name ORDER BY t.name SEPARATOR ', ') FROM deck_tags dt JOIN tags t USING(slug) WHERE dt.deck_id=d.deck_id),'') tags
         FROM decks d JOIN users u ON u.user_id=d.creator_id
         WHERE u.username=? AND d.owner_id=u.user_id AND d.is_public=1
-        ORDER BY d.created_at DESC,d.deck_id DESC LIMIT 8")
+        ORDER BY d.created_at DESC,d.deck_id DESC LIMIT 8",
+    )
         .bind(username)
         .fetch_all(pool)
         .await
@@ -56,7 +93,9 @@ pub async fn find_public_decks(pool:&MySqlPool,username:&str)->sqlx::Result<Vec<
 
 pub async fn find_by_email(pool: &MySqlPool, email: &str) -> sqlx::Result<Option<User>> {
     sqlx::query_as::<_, User>(
-        "SELECT user_id AS id, display_name, avatar_asset_id, username, password_hash, email, created_at FROM users WHERE email = ?",
+        "SELECT user_id AS id, display_name, avatar_asset_id, username, password_hash, email, created_at
+        FROM users
+        WHERE email = ?",
     )
     .bind(email)
     .fetch_optional(pool)
@@ -65,7 +104,9 @@ pub async fn find_by_email(pool: &MySqlPool, email: &str) -> sqlx::Result<Option
 
 pub async fn find_by_id(pool: &MySqlPool, id: u64) -> sqlx::Result<Option<User>> {
     sqlx::query_as::<_, User>(
-        "SELECT user_id AS id, display_name, avatar_asset_id, username, password_hash, email, created_at FROM users WHERE user_id = ?",
+        "SELECT user_id AS id, display_name, avatar_asset_id, username, password_hash, email, created_at
+        FROM users
+        WHERE user_id = ?",
     )
     .bind(id)
     .fetch_optional(pool)
@@ -89,9 +130,12 @@ pub async fn insert(
     .await?;
 
     sqlx::query_as::<_, User>(
-        "SELECT user_id AS id, display_name, avatar_asset_id, username, password_hash, email, created_at FROM users WHERE user_id = ?",
+        "SELECT user_id AS id, display_name, avatar_asset_id, username, password_hash, email, created_at
+        FROM users
+        WHERE user_id = ?",
     )
-    .bind(res.last_insert_id())
+    .bind(res
+    .last_insert_id())
     .fetch_one(pool)
     .await
 }
@@ -107,7 +151,10 @@ pub async fn list(
     let filter = "WHERE ? = '' OR user_id = ? OR LOCATE(?, username) > 0 OR LOCATE(?, email) > 0";
     let count_sql = format!("SELECT COUNT(*) FROM users {filter}");
     let list_sql = format!(
-        "SELECT user_id AS id, display_name, avatar_asset_id, username, email, created_at FROM users {filter} ORDER BY user_id DESC LIMIT ? OFFSET ?"
+        "SELECT user_id AS id, display_name, avatar_asset_id, username, email, created_at
+        FROM users {filter}
+        ORDER BY user_id DESC
+        LIMIT ? OFFSET ?"
     );
     let total: i64 = sqlx::query_scalar(&count_sql)
         .bind(search)
@@ -133,10 +180,14 @@ pub async fn get_admin_user(
     pool: &MySqlPool,
     id: u64,
 ) -> sqlx::Result<Option<crate::models::user::AdminUser>> {
-    sqlx::query_as("SELECT user_id AS id, display_name, avatar_asset_id, username, email, created_at FROM users WHERE user_id = ?")
-        .bind(id)
-        .fetch_optional(pool)
-        .await
+    sqlx::query_as(
+        "SELECT user_id AS id, display_name, avatar_asset_id, username, email, created_at
+        FROM users
+        WHERE user_id = ?",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await
 }
 
 pub async fn update_email(
@@ -150,10 +201,14 @@ pub async fn update_email(
         .bind(id)
         .execute(&mut *tx)
         .await?;
-    let user = sqlx::query_as("SELECT user_id AS id, display_name, avatar_asset_id, username, email, created_at FROM users WHERE user_id = ?")
-        .bind(id)
-        .fetch_optional(&mut *tx)
-        .await?;
+    let user = sqlx::query_as(
+        "SELECT user_id AS id, display_name, avatar_asset_id, username, email, created_at
+        FROM users
+        WHERE user_id = ?",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(user)
 }
@@ -191,7 +246,7 @@ pub async fn replace_avatar(
         Some(bytes) => Some(
             sqlx::query(
                 "INSERT INTO assets (uploader_id, kind, mime_type, file_data)
-             VALUES (?, 'PHOTO', 'image/png', ?)",
+                VALUES (?, 'PHOTO', 'image/png', ?)",
             )
             .bind(id)
             .bind(bytes)
@@ -223,9 +278,9 @@ pub async fn replace_avatar(
 pub async fn avatar(pool: &MySqlPool, asset: u64) -> sqlx::Result<Option<(String, Vec<u8>)>> {
     sqlx::query_as(
         "SELECT a.mime_type, a.file_data FROM assets a
-         JOIN users u ON u.avatar_asset_id = a.asset_id AND u.user_id = a.uploader_id
-         WHERE a.asset_id = ? AND a.kind = 'PHOTO' AND a.file_data IS NOT NULL
-           AND a.mime_type IN ('image/png','image/jpeg')",
+        JOIN users u ON u.avatar_asset_id = a.asset_id AND u.user_id = a.uploader_id
+        WHERE a.asset_id = ? AND a.kind = 'PHOTO' AND a.file_data IS NOT NULL
+          AND a.mime_type IN ('image/png','image/jpeg')",
     )
     .bind(asset)
     .fetch_optional(pool)

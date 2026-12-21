@@ -99,6 +99,68 @@ async fn standard_envelopes() {
     }
 }
 
+#[test]
+fn learning_settings_page_keeps_decimal_strings_and_metadata() {
+    use crate::{api::dto::learning::LearningSettingsDto, models::learning::LearningSettings};
+    use rust_decimal::Decimal;
+
+    let settings = LearningSettings {
+        user_id: 7,
+        avg_time_sec: Decimal::new(1_250, 3),
+        time_factor: Decimal::new(2_000, 3),
+        iterations: 3,
+        pass_threshold: Decimal::new(8_500, 4),
+    };
+    let page = Pagination::new(2, 1).unwrap().finish(vec![settings], 3);
+    let response: ApiResponse<Vec<LearningSettingsDto>> = page.map(Into::into).into();
+
+    assert_eq!(
+        serde_json::to_value(response).unwrap(),
+        json!({
+            "data": [{
+                "user_id": 7,
+                "avg_time_sec": "1.250",
+                "time_factor": "2.000",
+                "iterations": 3,
+                "pass_threshold": "0.8500"
+            }],
+            "meta": {"page": 2, "per_page": 1, "total": 3, "total_pages": 3,
+                     "has_next": true, "has_prev": true}
+        })
+    );
+}
+
+#[test]
+fn started_module_keeps_preview_fields_at_top_level() {
+    use crate::{api::dto::learning::StartedModule, services::learning as study};
+
+    let started = study::StartedModule {
+        module_id: 11,
+        preview: study::ModulePreview {
+            deck_id: 5,
+            deck_title: "Путешествия".into(),
+            meaning_count: 7,
+            iterations: 3,
+            avg_time_sec: 5.0,
+            max_answer_seconds: 10.0,
+            pass_threshold: 0.8,
+            estimated_seconds: 140,
+            lesson_sizes: vec![7],
+            exam_size: 7,
+        },
+    };
+
+    let response = ApiResponse::ok(StartedModule::from(started));
+    assert_eq!(
+        serde_json::to_value(response).unwrap(),
+        json!({"data": {
+            "module_id": 11, "deck_id": 5, "deck_title": "Путешествия", "meaning_count": 7,
+            "iterations": 3, "avg_time_sec": 5.0, "max_answer_seconds": 10.0, "pass_threshold": 0.8,
+            "estimated_seconds": 140, "lesson_sizes": [7], "exam_size": 7
+        }})
+    );
+}
+
 #[tokio::test]
 #[ignore = "requires RIZLET_TEST_DATABASE_URL pointing to an isolated MySQL 8 database"]
 async fn mysql_pagination() {
@@ -296,11 +358,31 @@ async fn mysql_admin_users() {
     assert_eq!(status, 200);
     assert_eq!(details["data"]["cards"][0]["translation"], "слово");
     assert_eq!(details["data"]["tags"][0]["slug"], "basics");
-    assert_eq!(send(1, "PUT", "/decks/1", json!({"title":"Edited","source_code":"en","target_code":"ru","is_public":true})).await.0, 204);
+    assert_eq!(
+        send(
+            1,
+            "PUT",
+            "/decks/1",
+            json!({"title":"Edited","source_code":"en","target_code":"ru","is_public":true})
+        )
+        .await
+        .0,
+        204
+    );
     let (status, deck) = send(1, "GET", "/decks/1", Value::Null).await;
     assert_eq!(status, 200);
     assert_eq!(deck["data"]["deck"]["title"], "Edited");
-    assert_eq!(send(2, "PUT", "/decks/1", json!({"title":"Not mine","source_code":"en","target_code":"ru","is_public":true})).await.0, 404);
+    assert_eq!(
+        send(
+            2,
+            "PUT",
+            "/decks/1",
+            json!({"title":"Not mine","source_code":"en","target_code":"ru","is_public":true})
+        )
+        .await
+        .0,
+        404
+    );
     let stats = json!({"exam_streak":2,"max_exam_streak":3,"day_streak":0,"max_day_streak":0,"skips_left":1,"last_activity_date":null});
     assert_eq!(
         send(2, "PUT", "/admin/learning/users/2/stats", stats.clone())
@@ -339,9 +421,22 @@ async fn mysql_admin_users() {
     assert_eq!(plans["data"][0]["lessons"][0]["task_count"], 1);
     assert_eq!(plans["data"][0]["lessons"][0]["is_available"], true);
     assert_eq!(plans["data"][0]["lessons"][1]["is_available"], false);
-    assert_eq!(send(2, "GET", "/learning/lessons/2", Value::Null).await.0, 404);
-    assert_eq!(send(2, "POST", "/learning/lessons/2/complete", Value::Null).await.0, 409);
-    assert_eq!(send(2, "POST", "/learning/lessons/1/complete", Value::Null).await.0, 204);
+    assert_eq!(
+        send(2, "GET", "/learning/lessons/2", Value::Null).await.0,
+        404
+    );
+    assert_eq!(
+        send(2, "POST", "/learning/lessons/2/complete", Value::Null)
+            .await
+            .0,
+        409
+    );
+    assert_eq!(
+        send(2, "POST", "/learning/lessons/1/complete", Value::Null)
+            .await
+            .0,
+        204
+    );
     let (status, lesson) = send(2, "GET", "/learning/lessons/1", Value::Null).await;
     assert_eq!(status, 200);
     assert_eq!(lesson["data"]["tasks"][0]["term"], "word");
@@ -349,12 +444,36 @@ async fn mysql_admin_users() {
     let (status, answer) = send(2, "GET", "/learning/lessons/1/tasks/1/answer", Value::Null).await;
     assert_eq!(status, 200);
     assert_eq!(answer["data"]["translation"], "слово");
-    assert_eq!(send(1, "GET", "/learning/lessons/1", Value::Null).await.0, 404);
-    assert_eq!(send(1, "GET", "/learning/lessons/1/tasks/1/answer", Value::Null).await.0, 404);
-    assert_eq!(send(2, "GET", "/learning/lessons/2", Value::Null).await.0, 200);
-    assert_eq!(send(2, "POST", "/learning/lessons/3/complete", Value::Null).await.0, 409);
-    assert_eq!(send(2, "POST", "/learning/lessons/2/complete", Value::Null).await.0, 204);
-    assert_eq!(send(2, "GET", "/learning/lessons/3", Value::Null).await.0, 200);
+    assert_eq!(
+        send(1, "GET", "/learning/lessons/1", Value::Null).await.0,
+        404
+    );
+    assert_eq!(
+        send(1, "GET", "/learning/lessons/1/tasks/1/answer", Value::Null)
+            .await
+            .0,
+        404
+    );
+    assert_eq!(
+        send(2, "GET", "/learning/lessons/2", Value::Null).await.0,
+        200
+    );
+    assert_eq!(
+        send(2, "POST", "/learning/lessons/3/complete", Value::Null)
+            .await
+            .0,
+        409
+    );
+    assert_eq!(
+        send(2, "POST", "/learning/lessons/2/complete", Value::Null)
+            .await
+            .0,
+        204
+    );
+    assert_eq!(
+        send(2, "GET", "/learning/lessons/3", Value::Null).await.0,
+        200
+    );
     let (status, answers) = send(1, "GET", "/admin/learning/sessions/1/answers", Value::Null).await;
     assert_eq!(status, 200);
     assert_eq!(answers["data"][0]["response_text"], "слово");

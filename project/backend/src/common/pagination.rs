@@ -21,6 +21,15 @@ pub struct Page<T> {
     pub meta: PaginationMeta,
 }
 
+impl<T> Page<T> {
+    pub fn map<U>(self, convert: impl FnMut(T) -> U) -> Page<U> {
+        Page {
+            items: self.items.into_iter().map(convert).collect(),
+            meta: self.meta,
+        }
+    }
+}
+
 impl Pagination {
     pub fn new(page: u32, per_page: u32) -> Result<Self, (&'static str, &'static str)> {
         if page == 0 {

@@ -1,24 +1,21 @@
+use crate::models::content;
 use chrono::{DateTime, Utc};
-use rust_decimal::Decimal;
 use serde::Serialize;
 
-/// Read projection for `languages`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+#[derive(Serialize)]
 pub struct LanguageDto {
     pub code: String,
     pub name: String,
     pub native_name: String,
 }
 
-/// Read projection for `tags`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+#[derive(Serialize)]
 pub struct TagDto {
     pub slug: String,
     pub name: String,
 }
 
-/// Read projection for `decks`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+#[derive(Serialize)]
 pub struct DeckDto {
     pub deck_id: u64,
     pub creator_id: u64,
@@ -31,48 +28,37 @@ pub struct DeckDto {
     pub created_at: DateTime<Utc>,
 }
 
-/// Read projection for `deck_tags`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
-pub struct DeckTagDto {
-    pub slug: String,
-    pub deck_id: u64,
+impl From<content::Language> for LanguageDto {
+    fn from(model: content::Language) -> Self {
+        Self {
+            code: model.code,
+            name: model.name,
+            native_name: model.native_name,
+        }
+    }
 }
 
-/// Read projection for `deck_subscriptions`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
-pub struct DeckSubscriptionDto {
-    pub user_id: u64,
-    pub deck_id: u64,
-    pub subscribed_at: DateTime<Utc>,
+impl From<content::Tag> for TagDto {
+    fn from(model: content::Tag) -> Self {
+        Self {
+            slug: model.slug,
+            name: model.name,
+        }
+    }
 }
 
-/// Read projection for `assets`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
-pub struct AssetDto {
-    pub asset_id: u64,
-    pub uploader_id: u64,
-    pub kind: String,
-    pub body: Option<String>,
-    pub file_uri: Option<String>,
-    pub mime_type: Option<String>,
-    pub created_at: DateTime<Utc>,
-}
-
-/// Read projection for `cards`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
-pub struct CardDto {
-    pub card_id: u64,
-    pub deck_id: u64,
-    pub position: u32,
-}
-
-/// Read projection for `blocks`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
-pub struct BlockDto {
-    pub block_id: u64,
-    pub card_id: u64,
-    pub asset_id: u64,
-    pub position: u32,
-    pub mode: String,
-    pub base_weight: Decimal,
+impl From<content::Deck> for DeckDto {
+    fn from(model: content::Deck) -> Self {
+        Self {
+            deck_id: model.deck_id,
+            creator_id: model.creator_id,
+            owner_id: model.owner_id,
+            source_code: model.source_code,
+            target_code: model.target_code,
+            parent_deck_id: model.parent_deck_id,
+            title: model.title,
+            is_public: model.is_public,
+            created_at: model.created_at,
+        }
+    }
 }

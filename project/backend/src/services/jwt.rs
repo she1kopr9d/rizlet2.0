@@ -1,7 +1,7 @@
-use chrono::Utc;
-use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
-use serde::{Deserialize, Serialize};
 use crate::services::error::ServiceError;
+use chrono::Utc;
+use jsonwebtoken::{DecodingKey, EncodingKey, Header, Validation, decode, encode};
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Claims {
@@ -12,7 +12,12 @@ pub struct Claims {
     pub iat: usize,
 }
 
-pub fn encode_access(user_id: u64, session_id: u64, secret: &str, ttl_secs: u64) -> Result<String, ServiceError> {
+pub fn encode_access(
+    user_id: u64,
+    session_id: u64,
+    secret: &str,
+    ttl_secs: u64,
+) -> Result<String, ServiceError> {
     let now = Utc::now().timestamp() as usize;
     let claims = Claims {
         sub: user_id.to_string(),
@@ -20,8 +25,12 @@ pub fn encode_access(user_id: u64, session_id: u64, secret: &str, ttl_secs: u64)
         iat: now,
         exp: now + ttl_secs as usize,
     };
-    encode(&Header::default(), &claims, &EncodingKey::from_secret(secret.as_bytes()))
-        .map_err(|e| ServiceError::Internal(e.to_string()))
+    encode(
+        &Header::default(),
+        &claims,
+        &EncodingKey::from_secret(secret.as_bytes()),
+    )
+    .map_err(|e| ServiceError::Internal(e.to_string()))
 }
 
 pub fn decode_access(token: &str, secret: &str) -> Result<Claims, ServiceError> {
@@ -29,6 +38,7 @@ pub fn decode_access(token: &str, secret: &str) -> Result<Claims, ServiceError> 
         token,
         &DecodingKey::from_secret(secret.as_bytes()),
         &Validation::default(),
-    ).map_err(|_| ServiceError::Unauthorized)?;
+    )
+    .map_err(|_| ServiceError::Unauthorized)?;
     Ok(data.claims)
 }

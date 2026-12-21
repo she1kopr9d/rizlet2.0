@@ -1,11 +1,11 @@
 pub mod dto;
 pub mod handlers;
 
-use axum::{
-    routing::{get, post},
-    Router,
-};
 use crate::state::AppState;
+use axum::{
+    Router,
+    routing::{get, post},
+};
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -17,9 +17,15 @@ pub fn routes() -> Router<AppState> {
         .route("/refresh", post(handlers::refresh))
         .route("/logout", post(handlers::logout))
         .route("/me", get(handlers::me))
-        .route("/me/avatar", axum::routing::put(super::profiles::upload)
-            .delete(super::profiles::remove)
-            .layer(axum::extract::DefaultBodyLimit::max(2 * 1024 * 1024)))
+        .route(
+            "/me/avatar",
+            axum::routing::put(super::profiles::upload)
+                .delete(super::profiles::remove)
+                .layer(axum::extract::DefaultBodyLimit::max(2 * 1024 * 1024)),
+        )
         .route("/sessions", get(handlers::sessions))
-        .route("/sessions/{id}", axum::routing::delete(handlers::revoke_session))
+        .route(
+            "/sessions/{id}",
+            axum::routing::delete(handlers::revoke_session),
+        )
 }

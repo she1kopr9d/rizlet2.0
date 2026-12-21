@@ -36,7 +36,10 @@ impl FromRequestParts<AppState> for CurrentUser {
         if !refresh_token_repo::is_active(&state.db, id, session_id).await? {
             return Err(ServiceError::Unauthorized.into());
         }
-        Ok(CurrentUser { id, session_id: Some(session_id) })
+        Ok(CurrentUser {
+            id,
+            session_id: Some(session_id),
+        })
     }
 }
 

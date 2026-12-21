@@ -1,7 +1,7 @@
-use std::sync::Arc;
+use crate::cache::Cache;
 use crate::configs::app::AppConfig;
 use crate::email::Mailer;
-use crate::cache::Cache;
+use std::sync::Arc;
 
 #[derive(Clone)]
 pub struct AppState {

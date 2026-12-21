@@ -12,6 +12,7 @@ export async function update(id:number,input:{title:string;source_code:string;ta
 export async function card(id:number,term:string,translation:string){return (await get_auth_client()).post<void>(`/decks/${id}/cards`,{term,translation})}
 export async function importCards(id:number,cards:Array<{term:string;translation:string}>){return (await get_auth_client()).post<number>(`/decks/${id}/cards/import`,{cards})}
 export async function addTag(id:number,tag:string){return (await get_auth_client()).put<void>(`/decks/${id}/tags`,{tag})}
+export async function removeTag(id:number,tag:string){return (await get_auth_client()).delete<void>(`/decks/${id}/tags/${encodeURIComponent(tag)}`)}
 export async function removeCard(id:number,cardId:number){return (await get_auth_client()).delete<void>(`/decks/${id}/cards/${cardId}`)}
 export async function subscribe(id:number){return (await get_auth_client()).post<void>(`/decks/${id}/subscription`)}
 export async function unsubscribe(id:number){return (await get_auth_client()).delete<void>(`/decks/${id}/subscription`)}

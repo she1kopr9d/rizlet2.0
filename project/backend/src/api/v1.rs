@@ -1,11 +1,11 @@
-pub mod auth;
 pub mod admin;
-pub mod profiles;
+pub mod auth;
 pub mod decks;
 pub mod learning;
+pub mod profiles;
 
-use axum::Router;
 use crate::state::AppState;
+use axum::Router;
 
 pub fn router() -> Router<AppState> {
     Router::new()

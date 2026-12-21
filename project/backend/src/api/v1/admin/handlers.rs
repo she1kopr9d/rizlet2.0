@@ -1,12 +1,12 @@
 use super::dto::*;
 use crate::{
     api::{
+        dto::identity::{PermissionResponse, RoleResponse},
         error::ApiError,
         extractors::Requires,
         response::{ApiResponse, ApiResult, PaginatedResult},
     },
     common::pagination::Pagination,
-    models::{permission::Permission, role::RoleWithPermissions},
     rbac::permissions::RolesManage,
     services::rbac,
     state::AppState,
@@ -21,34 +21,40 @@ pub async fn list_permissions(
     State(state): State<AppState>,
     _: Requires<RolesManage>,
     pagination: Pagination,
-) -> PaginatedResult<Permission> {
-    Ok(rbac::list_permissions(&state, pagination).await?.into())
+) -> PaginatedResult<PermissionResponse> {
+    Ok(rbac::list_permissions(&state, pagination)
+        .await?
+        .map(Into::into)
+        .into())
 }
 
 pub async fn list_roles(
     State(state): State<AppState>,
     _: Requires<RolesManage>,
     pagination: Pagination,
-) -> PaginatedResult<RoleWithPermissions> {
-    Ok(rbac::list_roles(&state, pagination).await?.into())
+) -> PaginatedResult<RoleResponse> {
+    Ok(rbac::list_roles(&state, pagination)
+        .await?
+        .map(Into::into)
+        .into())
 }
 
 pub async fn get_role(
     State(state): State<AppState>,
     _: Requires<RolesManage>,
     Path(id): Path<u64>,
-) -> ApiResult<RoleWithPermissions> {
-    Ok(ApiResponse::ok(rbac::get_role(&state, id).await?))
+) -> ApiResult<RoleResponse> {
+    Ok(ApiResponse::ok(rbac::get_role(&state, id).await?.into()))
 }
 
 pub async fn create_role(
     State(state): State<AppState>,
     _: Requires<RolesManage>,
     Json(p): Json<CreateRolePayload>,
-) -> Result<(StatusCode, ApiResponse<RoleWithPermissions>), ApiError> {
+) -> Result<(StatusCode, ApiResponse<RoleResponse>), ApiError> {
     Ok((
         StatusCode::CREATED,
-        ApiResponse::ok(rbac::create_role(&state, &p.verbose_name).await?),
+        ApiResponse::ok(rbac::create_role(&state, &p.verbose_name).await?.into()),
     ))
 }
 
@@ -57,9 +63,11 @@ pub async fn rename_role(
     _: Requires<RolesManage>,
     Path(role_id): Path<u64>,
     Json(p): Json<RenameRolePayload>,
-) -> ApiResult<RoleWithPermissions> {
+) -> ApiResult<RoleResponse> {
     Ok(ApiResponse::ok(
-        rbac::rename_role(&state, role_id, &p.verbose_name).await?,
+        rbac::rename_role(&state, role_id, &p.verbose_name)
+            .await?
+            .into(),
     ))
 }
 
@@ -77,9 +85,11 @@ pub async fn add_role_permissions(
     _: Requires<RolesManage>,
     Path(role_id): Path<u64>,
     Json(p): Json<AddRolePermissionsPayload>,
-) -> ApiResult<RoleWithPermissions> {
+) -> ApiResult<RoleResponse> {
     Ok(ApiResponse::ok(
-        rbac::add_role_permissions(&state, role_id, &p.codes).await?,
+        rbac::add_role_permissions(&state, role_id, &p.codes)
+            .await?
+            .into(),
     ))
 }
 
@@ -87,9 +97,11 @@ pub async fn remove_role_permission(
     State(state): State<AppState>,
     _: Requires<RolesManage>,
     Path((role_id, code)): Path<(u64, String)>,
-) -> ApiResult<RoleWithPermissions> {
+) -> ApiResult<RoleResponse> {
     Ok(ApiResponse::ok(
-        rbac::remove_role_permission(&state, role_id, &code).await?,
+        rbac::remove_role_permission(&state, role_id, &code)
+            .await?
+            .into(),
     ))
 }
 

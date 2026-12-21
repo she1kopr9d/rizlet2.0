@@ -1,7 +1,7 @@
 use super::super::EmailTemplate;
 use lettre::{
-    message::{header::ContentType, Mailbox, MultiPart, SinglePart},
     Message,
+    message::{Mailbox, MultiPart, SinglePart, header::ContentType},
 };
 use std::error::Error;
 
@@ -13,10 +13,7 @@ pub struct TwoFactorEmail<'a> {
 }
 
 impl<'a> EmailTemplate for TwoFactorEmail<'a> {
-    fn render(
-        &self,
-        from: &Mailbox,
-    ) -> Result<Message, Box<dyn Error + Send + Sync>> {
+    fn render(&self, from: &Mailbox) -> Result<Message, Box<dyn Error + Send + Sync>> {
         let subject = "Ваш код подтверждения";
 
         let plain = format!(

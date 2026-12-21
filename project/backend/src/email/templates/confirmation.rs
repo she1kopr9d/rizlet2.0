@@ -1,7 +1,7 @@
 use super::super::EmailTemplate;
 use lettre::{
-    message::{header::ContentType, Mailbox, MultiPart, SinglePart},
     Message,
+    message::{Mailbox, MultiPart, SinglePart, header::ContentType},
 };
 use std::error::Error;
 
@@ -12,10 +12,7 @@ pub struct ConfirmationEmail<'a> {
 }
 
 impl<'a> EmailTemplate for ConfirmationEmail<'a> {
-    fn render(
-        &self,
-        from: &Mailbox,
-    ) -> Result<Message, Box<dyn Error + Send + Sync>> {
+    fn render(&self, from: &Mailbox) -> Result<Message, Box<dyn Error + Send + Sync>> {
         let subject = "Подтвердите вашу почту";
 
         let plain = format!(

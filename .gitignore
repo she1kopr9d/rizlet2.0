@@ -6,3 +6,4 @@ build/
 target/
 volume_data/
 .env.test
+docs/

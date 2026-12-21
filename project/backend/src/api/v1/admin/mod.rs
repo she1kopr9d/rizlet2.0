@@ -10,7 +10,8 @@ use axum::{
 };
 
 pub fn routes() -> Router<AppState> {
-    Router::new().merge(administration::routes())
+    Router::new()
+        .merge(administration::routes())
         .route("/users", get(users::list))
         .route(
             "/users/{id}",

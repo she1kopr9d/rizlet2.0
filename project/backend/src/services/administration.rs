@@ -1,6 +1,10 @@
 use crate::{
-    api::dto::{administration::*, content::DeckDto, learning::*},
+    api::dto::administration::{CardInput, DeckInput, SettingsInput, StatsInput, TagInput},
     common::pagination::{Page, Pagination},
+    models::{
+        content::{Catalog, Deck, DeckDetails},
+        learning::{Answer, LearnerDetails, LearningSettings, ModuleDetails, UserStats},
+    },
     repositories::{catalog, learning_admin},
     services::error::ServiceError,
 };
@@ -37,8 +41,8 @@ fn language(value: &str) -> Result<String, ServiceError> {
     }
     Ok(value.to_ascii_lowercase())
 }
-fn slug(value:&str)->Result<String,ServiceError>{
- Ok(crate::services::decks::canonical_tag(value)?.0)
+fn slug(value: &str) -> Result<String, ServiceError> {
+    Ok(crate::services::decks::canonical_tag(value)?.0)
 }
 pub async fn catalog(db: &MySqlPool) -> Result<Catalog, ServiceError> {
     Ok(catalog::catalog(db).await?)
@@ -48,7 +52,7 @@ pub async fn save_tag(db: &MySqlPool, mut input: TagInput) -> Result<(), Service
     input.name = text(input.name, 100)?;
     catalog::save_tag(db, input).await.map_err(translate)
 }
-pub async fn decks(db: &MySqlPool, page: Pagination) -> Result<Page<DeckDto>, ServiceError> {
+pub async fn decks(db: &MySqlPool, page: Pagination) -> Result<Page<Deck>, ServiceError> {
     Ok(catalog::decks(db, page).await?)
 }
 pub async fn deck(db: &MySqlPool, id: u64, page: Pagination) -> Result<DeckDetails, ServiceError> {
@@ -92,7 +96,7 @@ pub async fn save_stats(
     db: &MySqlPool,
     id: u64,
     input: StatsInput,
-) -> Result<UserStatsDto, ServiceError> {
+) -> Result<UserStats, ServiceError> {
     if input.exam_streak > input.max_exam_streak
         || input.day_streak > input.max_day_streak
         || input.skips_left > 3
@@ -115,7 +119,7 @@ pub async fn save_settings(
     db: &MySqlPool,
     id: u64,
     input: SettingsInput,
-) -> Result<LearningSettingsDto, ServiceError> {
+) -> Result<LearningSettings, ServiceError> {
     let valid_time =
         |v: Decimal| v > Decimal::ZERO && v <= Decimal::new(9_999_999_999, 3) && v.scale() <= 3;
     if !valid_time(input.avg_time_sec)
@@ -140,7 +144,7 @@ pub async fn answers(
     db: &MySqlPool,
     id: u64,
     page: Pagination,
-) -> Result<Vec<AnswerDto>, ServiceError> {
+) -> Result<Vec<Answer>, ServiceError> {
     learning_admin::answers(db, id, page)
         .await
         .map_err(translate)

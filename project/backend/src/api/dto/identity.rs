@@ -1,53 +1,108 @@
+use crate::models::{permission, role, user};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 
-/// Read projection for `users`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
-pub struct UserDto {
-    pub user_id: u64,
+#[derive(Serialize)]
+pub struct AdminUserResponse {
+    pub id: u64,
+    pub display_name: String,
+    pub avatar_asset_id: Option<u64>,
     pub username: String,
     pub email: String,
+    pub created_at: DateTime<Utc>,
+}
+
+impl From<user::AdminUser> for AdminUserResponse {
+    fn from(model: user::AdminUser) -> Self {
+        Self {
+            id: model.id,
+            display_name: model.display_name,
+            avatar_asset_id: model.avatar_asset_id,
+            username: model.username,
+            email: model.email,
+            created_at: model.created_at,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct PublicProfileResponse {
+    pub username: String,
     pub display_name: String,
     pub avatar_asset_id: Option<u64>,
     pub created_at: DateTime<Utc>,
+    pub public_deck_count: i64,
+    pub public_card_count: i64,
+    pub day_streak: i64,
 }
 
-/// Read projection for `roles`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
-pub struct RoleDto {
-    pub role_id: u64,
-    pub name: String,
+impl From<user::PublicProfile> for PublicProfileResponse {
+    fn from(model: user::PublicProfile) -> Self {
+        Self {
+            username: model.username,
+            display_name: model.display_name,
+            avatar_asset_id: model.avatar_asset_id,
+            created_at: model.created_at,
+            public_deck_count: model.public_deck_count,
+            public_card_count: model.public_card_count,
+            day_streak: model.day_streak,
+        }
+    }
 }
 
-/// Read projection for `permissions`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
-pub struct PermissionDto {
-    pub permission_id: u64,
+#[derive(Serialize)]
+pub struct PublicDeckResponse {
+    pub deck_id: u64,
+    pub title: String,
+    pub source_code: String,
+    pub target_code: String,
+    pub card_count: i64,
+    pub tags: String,
+}
+
+impl From<user::PublicDeck> for PublicDeckResponse {
+    fn from(model: user::PublicDeck) -> Self {
+        Self {
+            deck_id: model.deck_id,
+            title: model.title,
+            source_code: model.source_code,
+            target_code: model.target_code,
+            card_count: model.card_count,
+            tags: model.tags,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct PermissionResponse {
+    pub id: u64,
     pub code: String,
-    pub name: String,
+    pub verbose_name: String,
 }
 
-/// Read projection for `user_roles`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
-pub struct UserRoleDto {
-    pub role_id: u64,
-    pub user_id: u64,
-    pub assigned_at: DateTime<Utc>,
+impl From<permission::Permission> for PermissionResponse {
+    fn from(model: permission::Permission) -> Self {
+        Self {
+            id: model.id,
+            code: model.code,
+            verbose_name: model.verbose_name,
+        }
+    }
 }
 
-/// Read projection for `role_permissions`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
-pub struct RolePermissionDto {
-    pub permission_id: u64,
-    pub role_id: u64,
+#[derive(Serialize)]
+pub struct RoleResponse {
+    pub id: u64,
+    pub verbose_name: String,
+    pub permissions: Vec<String>,
 }
 
-/// Read projection for `refresh_tokens`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
-pub struct RefreshTokenDto {
-    pub token_id: u64,
-    pub user_id: u64,
-    pub created_at: DateTime<Utc>,
-    pub expires_at: DateTime<Utc>,
-    pub revoked_at: Option<DateTime<Utc>>,
+impl From<role::RoleWithPermissions> for RoleResponse {
+    fn from(model: role::RoleWithPermissions) -> Self {
+        Self {
+            id: model.id,
+            verbose_name: model.verbose_name,
+            permissions: model.permissions,
+        }
+    }
 }

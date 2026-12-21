@@ -6,7 +6,7 @@ pub struct Role {
     pub id: u64,
     pub verbose_name: String,
 }
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct RoleWithPermissions {
     pub id: u64,
     pub verbose_name: String,

@@ -7,8 +7,5 @@ pub use templates::{ConfirmationEmail, TwoFactorEmail};
 use lettre::message::{Mailbox, Message};
 
 pub trait EmailTemplate {
-    fn render(
-        &self,
-        from: &Mailbox,
-    ) -> Result<Message, Box<dyn std::error::Error + Send + Sync>>;
+    fn render(&self, from: &Mailbox) -> Result<Message, Box<dyn std::error::Error + Send + Sync>>;
 }

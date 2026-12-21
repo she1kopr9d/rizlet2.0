@@ -1,9 +1,9 @@
+use crate::{models::learning, services::learning as study};
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-/// Read projection for `modules`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize)]
 pub struct ModuleDto {
     pub module_id: u64,
     pub user_id: u64,
@@ -14,38 +14,33 @@ pub struct ModuleDto {
     pub iterations: u32,
 }
 
-/// Read projection for `module_decks`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize)]
 pub struct ModuleDeckDto {
     pub module_id: u64,
     pub deck_id: u64,
 }
 
-/// Read projection for `lessons`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize)]
 pub struct LessonDto {
     pub lesson_id: u64,
     pub module_id: u64,
     pub position: u32,
 }
 
-/// Read projection for `exams`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize)]
 pub struct ExamDto {
     pub module_id: u64,
     pub pass_threshold: Decimal,
 }
 
-/// Read projection for `lesson_tasks`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize)]
 pub struct LessonTaskDto {
     pub lesson_id: u64,
     pub position: u32,
     pub block_id: u64,
 }
 
-/// Read projection for `study_sessions`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize)]
 pub struct StudySessionDto {
     pub session_id: u64,
     pub user_id: u64,
@@ -56,8 +51,7 @@ pub struct StudySessionDto {
     pub passed: Option<bool>,
 }
 
-/// Read projection for `answers`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize)]
 pub struct AnswerDto {
     pub session_id: u64,
     pub sequence_no: u32,
@@ -70,8 +64,7 @@ pub struct AnswerDto {
     pub answered_at: DateTime<Utc>,
 }
 
-/// Read projection for `user_stats`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize)]
 pub struct UserStatsDto {
     pub user_id: u64,
     pub exam_streak: u32,
@@ -82,8 +75,7 @@ pub struct UserStatsDto {
     pub last_activity_date: Option<NaiveDate>,
 }
 
-/// Read projection for `learning_settings`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize)]
 pub struct LearningSettingsDto {
     pub user_id: u64,
     pub avg_time_sec: Decimal,
@@ -92,8 +84,7 @@ pub struct LearningSettingsDto {
     pub pass_threshold: Decimal,
 }
 
-/// Read projection for `block_progress`.
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize)]
 pub struct BlockProgressDto {
     pub user_id: u64,
     pub block_id: u64,
@@ -104,7 +95,6 @@ pub struct BlockProgressDto {
     pub interval_days: Option<u32>,
     pub due_date: Option<NaiveDate>,
 }
-use serde::Deserialize;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ModulePreview {
@@ -121,10 +111,16 @@ pub struct ModulePreview {
 }
 
 #[derive(Debug, Deserialize)]
-pub struct StartModuleInput { pub deck_id: u64 }
+pub struct StartModuleInput {
+    pub deck_id: u64,
+}
 
 #[derive(Debug, Clone, Serialize)]
-pub struct StartedModule { pub module_id: u64, #[serde(flatten)] pub preview: ModulePreview }
+pub struct StartedModule {
+    pub module_id: u64,
+    #[serde(flatten)]
+    pub preview: ModulePreview,
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LearnerModule {
@@ -133,7 +129,7 @@ pub struct LearnerModule {
     pub lessons: Vec<LearnerLessonSummary>,
 }
 
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize)]
 pub struct LearnerLessonSummary {
     pub lesson_id: u64,
     pub position: u32,
@@ -168,11 +164,17 @@ pub struct LessonPreview {
     pub words: Vec<LessonPreviewWord>,
 }
 
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
-pub struct LessonPreviewWord { pub term: String, pub translation: String }
+#[derive(Debug, Clone, Serialize)]
+pub struct LessonPreviewWord {
+    pub term: String,
+    pub translation: String,
+}
 
 #[derive(Debug, Clone, Serialize)]
-pub struct LearningHistory { pub module_id: u64, pub sessions: Vec<LearningHistorySession> }
+pub struct LearningHistory {
+    pub module_id: u64,
+    pub sessions: Vec<LearningHistorySession>,
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LearningHistorySession {
@@ -231,4 +233,275 @@ pub struct LearnerTaskDiagnostics {
 pub struct LessonResult {
     pub correct: i64,
     pub incorrect: i64,
+}
+
+impl From<learning::Module> for ModuleDto {
+    fn from(model: learning::Module) -> Self {
+        Self {
+            module_id: model.module_id,
+            user_id: model.user_id,
+            position: model.position,
+            title: model.title,
+            avg_time_sec: model.avg_time_sec,
+            time_factor: model.time_factor,
+            iterations: model.iterations,
+        }
+    }
+}
+
+impl From<learning::ModuleDeck> for ModuleDeckDto {
+    fn from(model: learning::ModuleDeck) -> Self {
+        Self {
+            module_id: model.module_id,
+            deck_id: model.deck_id,
+        }
+    }
+}
+
+impl From<learning::Lesson> for LessonDto {
+    fn from(model: learning::Lesson) -> Self {
+        Self {
+            lesson_id: model.lesson_id,
+            module_id: model.module_id,
+            position: model.position,
+        }
+    }
+}
+
+impl From<learning::Exam> for ExamDto {
+    fn from(model: learning::Exam) -> Self {
+        Self {
+            module_id: model.module_id,
+            pass_threshold: model.pass_threshold,
+        }
+    }
+}
+
+impl From<learning::LessonTask> for LessonTaskDto {
+    fn from(model: learning::LessonTask) -> Self {
+        Self {
+            lesson_id: model.lesson_id,
+            position: model.position,
+            block_id: model.block_id,
+        }
+    }
+}
+
+impl From<learning::StudySession> for StudySessionDto {
+    fn from(model: learning::StudySession) -> Self {
+        Self {
+            session_id: model.session_id,
+            user_id: model.user_id,
+            lesson_id: model.lesson_id,
+            exam_module_id: model.exam_module_id,
+            started_at: model.started_at,
+            finished_at: model.finished_at,
+            passed: model.passed,
+        }
+    }
+}
+
+impl From<learning::Answer> for AnswerDto {
+    fn from(model: learning::Answer) -> Self {
+        Self {
+            session_id: model.session_id,
+            sequence_no: model.sequence_no,
+            block_id: model.block_id,
+            response_text: model.response_text,
+            elapsed_sec: model.elapsed_sec,
+            is_correct: model.is_correct,
+            quality: model.quality,
+            weight_used: model.weight_used,
+            answered_at: model.answered_at,
+        }
+    }
+}
+
+impl From<learning::UserStats> for UserStatsDto {
+    fn from(model: learning::UserStats) -> Self {
+        Self {
+            user_id: model.user_id,
+            exam_streak: model.exam_streak,
+            max_exam_streak: model.max_exam_streak,
+            day_streak: model.day_streak,
+            max_day_streak: model.max_day_streak,
+            skips_left: model.skips_left,
+            last_activity_date: model.last_activity_date,
+        }
+    }
+}
+
+impl From<learning::LearningSettings> for LearningSettingsDto {
+    fn from(model: learning::LearningSettings) -> Self {
+        Self {
+            user_id: model.user_id,
+            avg_time_sec: model.avg_time_sec,
+            time_factor: model.time_factor,
+            iterations: model.iterations,
+            pass_threshold: model.pass_threshold,
+        }
+    }
+}
+
+impl From<learning::BlockProgress> for BlockProgressDto {
+    fn from(model: learning::BlockProgress) -> Self {
+        Self {
+            user_id: model.user_id,
+            block_id: model.block_id,
+            state: model.state,
+            current_weight: model.current_weight,
+            ease_factor: model.ease_factor,
+            cycle_count: model.cycle_count,
+            interval_days: model.interval_days,
+            due_date: model.due_date,
+        }
+    }
+}
+
+impl From<learning::LearnerModule> for LearnerModule {
+    fn from(model: learning::LearnerModule) -> Self {
+        Self {
+            module_id: model.module_id,
+            title: model.title,
+            lessons: model.lessons.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<learning::LearnerLessonSummary> for LearnerLessonSummary {
+    fn from(model: learning::LearnerLessonSummary) -> Self {
+        Self {
+            lesson_id: model.lesson_id,
+            position: model.position,
+            task_count: model.task_count,
+            completed: model.completed,
+            is_available: model.is_available,
+        }
+    }
+}
+
+impl From<learning::LearnerLesson> for LearnerLesson {
+    fn from(model: learning::LearnerLesson) -> Self {
+        Self {
+            module_id: model.module_id,
+            module_title: model.module_title,
+            source_code: model.source_code,
+            target_code: model.target_code,
+            lesson_id: model.lesson_id,
+            position: model.position,
+            lesson_count: model.lesson_count,
+            completed: model.completed,
+            answered_positions: model.answered_positions,
+            tasks: model.tasks.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<learning::LessonPreview> for LessonPreview {
+    fn from(model: learning::LessonPreview) -> Self {
+        Self {
+            module_id: model.module_id,
+            module_title: model.module_title,
+            lesson_id: model.lesson_id,
+            position: model.position,
+            lesson_count: model.lesson_count,
+            source_code: model.source_code,
+            target_code: model.target_code,
+            words: model.words.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<learning::LessonPreviewWord> for LessonPreviewWord {
+    fn from(model: learning::LessonPreviewWord) -> Self {
+        Self {
+            term: model.term,
+            translation: model.translation,
+        }
+    }
+}
+
+impl From<learning::LearningHistory> for LearningHistory {
+    fn from(model: learning::LearningHistory) -> Self {
+        Self {
+            module_id: model.module_id,
+            sessions: model.sessions.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<learning::LearningHistorySession> for LearningHistorySession {
+    fn from(model: learning::LearningHistorySession) -> Self {
+        Self {
+            session_id: model.session_id,
+            lesson_position: model.lesson_position,
+            started_at: model.started_at,
+            finished_at: model.finished_at,
+            answers: model.answers.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<learning::LearningHistoryAnswer> for LearningHistoryAnswer {
+    fn from(model: learning::LearningHistoryAnswer) -> Self {
+        Self {
+            sequence_no: model.sequence_no,
+            term: model.term,
+            response_text: model.response_text,
+            correct_answer: model.correct_answer,
+            is_correct: model.is_correct,
+            elapsed_sec: model.elapsed_sec,
+            quality: model.quality,
+            weight_used: model.weight_used,
+        }
+    }
+}
+
+impl From<learning::LearnerTask> for LearnerTask {
+    fn from(model: learning::LearnerTask) -> Self {
+        Self {
+            position: model.position,
+            block_id: model.block_id,
+            term: model.term,
+            exercise_type: model.exercise_type,
+            prompt: model.prompt,
+            audio_text: model.audio_text,
+            choices: model.choices,
+        }
+    }
+}
+
+impl From<learning::LessonResult> for LessonResult {
+    fn from(model: learning::LessonResult) -> Self {
+        Self {
+            correct: model.correct,
+            incorrect: model.incorrect,
+        }
+    }
+}
+
+impl From<study::ModulePreview> for ModulePreview {
+    fn from(model: study::ModulePreview) -> Self {
+        Self {
+            deck_id: model.deck_id,
+            deck_title: model.deck_title,
+            meaning_count: model.meaning_count,
+            iterations: model.iterations,
+            avg_time_sec: model.avg_time_sec,
+            max_answer_seconds: model.max_answer_seconds,
+            pass_threshold: model.pass_threshold,
+            estimated_seconds: model.estimated_seconds,
+            lesson_sizes: model.lesson_sizes,
+            exam_size: model.exam_size,
+        }
+    }
+}
+
+impl From<study::StartedModule> for StartedModule {
+    fn from(model: study::StartedModule) -> Self {
+        Self {
+            module_id: model.module_id,
+            preview: model.preview.into(),
+        }
+    }
 }

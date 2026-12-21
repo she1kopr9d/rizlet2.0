@@ -3,11 +3,11 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration as StdDuration;
 use uuid::Uuid;
 
-use crate::state::AppState;
-use crate::repositories::{user_repo, refresh_token_repo};
-use crate::services::{error::ServiceError, jwt, password, tokens};
-use crate::models::user::User;
 use crate::email::{ConfirmationEmail, TwoFactorEmail};
+use crate::models::user::User;
+use crate::repositories::{refresh_token_repo, user_repo};
+use crate::services::{error::ServiceError, jwt, password, tokens};
+use crate::state::AppState;
 
 const CONFIRM_TTL: StdDuration = StdDuration::from_secs(24 * 3600);
 const TWO_FA_TTL: StdDuration = StdDuration::from_secs(600);
@@ -19,14 +19,24 @@ struct PendingRegistration {
     password_hash: String,
 }
 
-fn pending_reg_key(token: &str) -> String { format!("pending_reg:{token}") }
-fn pending_email_key(email: &str) -> String { format!("pending_email:{email}") }
-fn pending_username_key(username: &str) -> String { format!("pending_username:{username}") }
+fn pending_reg_key(token: &str) -> String {
+    format!("pending_reg:{token}")
+}
+fn pending_email_key(email: &str) -> String {
+    format!("pending_email:{email}")
+}
+fn pending_username_key(username: &str) -> String {
+    format!("pending_username:{username}")
+}
 
 async fn cleanup_pending(state: &AppState, token: &str, p: &PendingRegistration) {
     state.cache.delete(&pending_reg_key(token)).await.ok();
     state.cache.delete(&pending_email_key(&p.email)).await.ok();
-    state.cache.delete(&pending_username_key(&p.username)).await.ok();
+    state
+        .cache
+        .delete(&pending_username_key(&p.username))
+        .await
+        .ok();
 }
 
 fn app_base_url() -> String {
@@ -46,25 +56,40 @@ pub async fn register(
         return Err(ServiceError::Validation("email невалиден".into()));
     }
     if raw_password.len() < 8 {
-        return Err(ServiceError::Validation("password: минимум 8 символов".into()));
+        return Err(ServiceError::Validation(
+            "password: минимум 8 символов".into(),
+        ));
     }
 
-    if user_repo::find_by_username(&state.db, username).await?.is_some() {
+    if user_repo::find_by_username(&state.db, username)
+        .await?
+        .is_some()
+    {
         return Err(ServiceError::Conflict("username занят"));
     }
     if user_repo::find_by_email(&state.db, email).await?.is_some() {
         return Err(ServiceError::Conflict("email занят"));
     }
 
-    if state.cache.exists(&pending_email_key(email)).await
+    if state
+        .cache
+        .exists(&pending_email_key(email))
+        .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?
     {
-        return Err(ServiceError::Conflict("Регистрация с этим email уже в процессе"));
+        return Err(ServiceError::Conflict(
+            "Регистрация с этим email уже в процессе",
+        ));
     }
-    if state.cache.exists(&pending_username_key(username)).await
+    if state
+        .cache
+        .exists(&pending_username_key(username))
+        .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?
     {
-        return Err(ServiceError::Conflict("Регистрация с этим username уже в процессе"));
+        return Err(ServiceError::Conflict(
+            "Регистрация с этим username уже в процессе",
+        ));
     }
 
     let password_hash = password::hash(raw_password)?;
@@ -75,14 +100,23 @@ pub async fn register(
         email: email.to_string(),
         password_hash,
     };
-    let json = serde_json::to_string(&pending)
-        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    let json =
+        serde_json::to_string(&pending).map_err(|e| ServiceError::Internal(e.to_string()))?;
 
-    state.cache.set(&pending_reg_key(&token), &json, CONFIRM_TTL).await
+    state
+        .cache
+        .set(&pending_reg_key(&token), &json, CONFIRM_TTL)
+        .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
-    state.cache.set(&pending_email_key(email), &token, CONFIRM_TTL).await
+    state
+        .cache
+        .set(&pending_email_key(email), &token, CONFIRM_TTL)
+        .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
-    state.cache.set(&pending_username_key(username), &token, CONFIRM_TTL).await
+    state
+        .cache
+        .set(&pending_username_key(username), &token, CONFIRM_TTL)
+        .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
 
     let url = format!("{}/verify-email?token={token}", app_base_url());
@@ -90,29 +124,40 @@ pub async fn register(
     #[cfg(debug_assertions)]
     tracing::debug!(url = %url, "Confirmation URL (dev)");
 
-    state.mailer.send(&ConfirmationEmail {
-        to: email,
-        username,
-        confirmation_url: &url,
-    }).await.map_err(|e| ServiceError::Internal(e.to_string()))?;
+    state
+        .mailer
+        .send(&ConfirmationEmail {
+            to: email,
+            username,
+            confirmation_url: &url,
+        })
+        .await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
 
     Ok(())
 }
 
 pub async fn verify_email(state: &AppState, token: &str) -> Result<User, ServiceError> {
-    let pending_json = state.cache.get(&pending_reg_key(token)).await
+    let pending_json = state
+        .cache
+        .get(&pending_reg_key(token))
+        .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?
-        .ok_or(ServiceError::Validation("Токен недействителен или истёк".into()))?;
+        .ok_or(ServiceError::Validation(
+            "Токен недействителен или истёк".into(),
+        ))?;
 
-    let pending: PendingRegistration = serde_json::from_str(&pending_json)
-        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    let pending: PendingRegistration =
+        serde_json::from_str(&pending_json).map_err(|e| ServiceError::Internal(e.to_string()))?;
 
     let user = match user_repo::insert(
         &state.db,
         &pending.username,
         &pending.email,
         &pending.password_hash,
-    ).await {
+    )
+    .await
+    {
         Ok(u) => u,
         Err(sqlx::Error::Database(e)) if e.is_unique_violation() => {
             cleanup_pending(state, token, &pending).await;
@@ -121,12 +166,17 @@ pub async fn verify_email(state: &AppState, token: &str) -> Result<User, Service
         Err(e) => return Err(ServiceError::Internal(e.to_string())),
     };
 
-    match crate::repositories::rbac_repo::find_role_by_name(&state.db, "Пользователь").await {
+    match crate::repositories::rbac_repo::find_role_by_name(&state.db, "Пользователь").await
+    {
         Ok(Some(role)) => {
-            if let Err(e) = crate::repositories::rbac_repo::assign_role(
-                &state.db, user.id, role.id
-            ).await {
-                tracing::warn!(?e, user_id = user.id, "Не удалось назначить роль 'Пользователь'");
+            if let Err(e) =
+                crate::repositories::rbac_repo::assign_role(&state.db, user.id, role.id).await
+            {
+                tracing::warn!(
+                    ?e,
+                    user_id = user.id,
+                    "Не удалось назначить роль 'Пользователь'"
+                );
             }
         }
         Ok(None) => tracing::warn!("Роль 'Пользователь' не найдена в БД"),
@@ -138,32 +188,48 @@ pub async fn verify_email(state: &AppState, token: &str) -> Result<User, Service
 }
 
 pub async fn resend_verification(state: &AppState, email: &str) -> Result<(), ServiceError> {
-    let token = state.cache.get(&pending_email_key(email)).await
+    let token = state
+        .cache
+        .get(&pending_email_key(email))
+        .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?
         .ok_or(ServiceError::NotFound)?;
 
     let rl_key = format!("resend:{email}");
-    if state.cache.exists(&rl_key).await
+    if state
+        .cache
+        .exists(&rl_key)
+        .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?
     {
         return Err(ServiceError::TooManyRequests);
     }
-    state.cache.set(&rl_key, "1", StdDuration::from_secs(60)).await
+    state
+        .cache
+        .set(&rl_key, "1", StdDuration::from_secs(60))
+        .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
 
-    let pending_json = state.cache.get(&pending_reg_key(&token)).await
+    let pending_json = state
+        .cache
+        .get(&pending_reg_key(&token))
+        .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?
         .ok_or(ServiceError::NotFound)?;
-    let pending: PendingRegistration = serde_json::from_str(&pending_json)
-        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    let pending: PendingRegistration =
+        serde_json::from_str(&pending_json).map_err(|e| ServiceError::Internal(e.to_string()))?;
 
     let url = format!("{}/verify-email?token={token}", app_base_url());
 
-    state.mailer.send(&ConfirmationEmail {
-        to: &pending.email,
-        username: &pending.username,
-        confirmation_url: &url,
-    }).await.map_err(|e| ServiceError::Internal(e.to_string()))?;
+    state
+        .mailer
+        .send(&ConfirmationEmail {
+            to: &pending.email,
+            username: &pending.username,
+            confirmation_url: &url,
+        })
+        .await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
 
     Ok(())
 }
@@ -175,7 +241,8 @@ pub async fn login(
 ) -> Result<String, ServiceError> {
     let user = match user_repo::find_by_username(&state.db, identifier).await? {
         Some(u) => u,
-        None => user_repo::find_by_email(&state.db, identifier).await?
+        None => user_repo::find_by_email(&state.db, identifier)
+            .await?
             .ok_or(ServiceError::Unauthorized)?,
     };
 
@@ -186,20 +253,34 @@ pub async fn login(
     let challenge = Uuid::new_v4().to_string();
     let code = format!("{:06}", rand::random::<u32>() % 1_000_000);
 
-    state.cache.set(&format!("2fa:{challenge}"), &user.id.to_string(), TWO_FA_TTL).await
+    state
+        .cache
+        .set(
+            &format!("2fa:{challenge}"),
+            &user.id.to_string(),
+            TWO_FA_TTL,
+        )
+        .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
-    state.cache.set(&format!("2fa_code:{challenge}"), &code, TWO_FA_TTL).await
+    state
+        .cache
+        .set(&format!("2fa_code:{challenge}"), &code, TWO_FA_TTL)
+        .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?;
 
     #[cfg(debug_assertions)]
     tracing::debug!(code = %code, challenge = %challenge, "2FA (dev)");
 
-    state.mailer.send(&TwoFactorEmail {
-        to: &user.email,
-        username: &user.username,
-        code: &code,
-        expires_in_minutes: 10,
-    }).await.map_err(|e| ServiceError::Internal(e.to_string()))?;
+    state
+        .mailer
+        .send(&TwoFactorEmail {
+            to: &user.email,
+            username: &user.username,
+            code: &code,
+            expires_in_minutes: 10,
+        })
+        .await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
 
     Ok(challenge)
 }
@@ -216,7 +297,10 @@ pub async fn verify_2fa(
     code_input: &str,
 ) -> Result<TokenPair, ServiceError> {
     let code_key = format!("2fa_code:{challenge}");
-    let stored_code = state.cache.get(&code_key).await
+    let stored_code = state
+        .cache
+        .get(&code_key)
+        .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?
         .ok_or(ServiceError::Unauthorized)?;
 
@@ -224,10 +308,14 @@ pub async fn verify_2fa(
         return Err(ServiceError::Unauthorized);
     }
 
-    let user_id_str = state.cache.get(&format!("2fa:{challenge}")).await
+    let user_id_str = state
+        .cache
+        .get(&format!("2fa:{challenge}"))
+        .await
         .map_err(|e| ServiceError::Internal(e.to_string()))?
         .ok_or(ServiceError::Unauthorized)?;
-    let user_id: u64 = user_id_str.parse()
+    let user_id: u64 = user_id_str
+        .parse()
         .map_err(|_| ServiceError::Internal("bad user_id".into()))?;
 
     state.cache.delete(&code_key).await.ok();
@@ -237,8 +325,14 @@ pub async fn verify_2fa(
     let refresh_hash = tokens::hash_refresh(&refresh);
 
     let expires_at = Utc::now() + Duration::days(state.config.jwt.refresh_ttl_days as i64);
-    let session_id = refresh_token_repo::insert(&state.db, &refresh_hash, user_id, expires_at).await?;
-    let access = jwt::encode_access(user_id, session_id, &state.config.jwt.secret, state.config.jwt.access_ttl_secs)?;
+    let session_id =
+        refresh_token_repo::insert(&state.db, &refresh_hash, user_id, expires_at).await?;
+    let access = jwt::encode_access(
+        user_id,
+        session_id,
+        &state.config.jwt.secret,
+        state.config.jwt.access_ttl_secs,
+    )?;
 
     Ok(TokenPair {
         access_token: access,
@@ -249,7 +343,8 @@ pub async fn verify_2fa(
 
 pub async fn refresh(state: &AppState, refresh_in: &str) -> Result<TokenPair, ServiceError> {
     let hash = tokens::hash_refresh(refresh_in);
-    let (user_id, _exp) = refresh_token_repo::find_active(&state.db, &hash).await?
+    let (user_id, _exp) = refresh_token_repo::find_active(&state.db, &hash)
+        .await?
         .ok_or(ServiceError::Unauthorized)?;
 
     refresh_token_repo::revoke(&state.db, &hash).await?;
@@ -258,7 +353,12 @@ pub async fn refresh(state: &AppState, refresh_in: &str) -> Result<TokenPair, Se
     let new_hash = tokens::hash_refresh(&new_refresh);
     let expires_at = Utc::now() + Duration::days(state.config.jwt.refresh_ttl_days as i64);
     let session_id = refresh_token_repo::insert(&state.db, &new_hash, user_id, expires_at).await?;
-    let access = jwt::encode_access(user_id, session_id, &state.config.jwt.secret, state.config.jwt.access_ttl_secs)?;
+    let access = jwt::encode_access(
+        user_id,
+        session_id,
+        &state.config.jwt.secret,
+        state.config.jwt.access_ttl_secs,
+    )?;
 
     Ok(TokenPair {
         access_token: access,
@@ -293,6 +393,7 @@ pub async fn revoke_session(
 }
 
 pub async fn me(state: &AppState, user_id: u64) -> Result<User, ServiceError> {
-    user_repo::find_by_id(&state.db, user_id).await?
+    user_repo::find_by_id(&state.db, user_id)
+        .await?
         .ok_or(ServiceError::NotFound)
 }

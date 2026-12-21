@@ -1,17 +1,17 @@
-mod common;
 mod api;
 mod cache;
+mod common;
 mod configs;
 mod email;
 mod models;
-mod state;
-mod repositories;
 mod rbac;
+mod repositories;
 mod services;
+mod state;
 
 use axum::{
-    http::{header, HeaderValue, Method},
     Router,
+    http::{HeaderValue, Method, header},
 };
 use std::sync::Arc;
 use tower_http::cors::CorsLayer;
@@ -25,7 +25,7 @@ use configs::jwt::JwtConfig;
 use sqlx::mysql::MySqlPoolOptions;
 use state::AppState;
 use tracing::info;
-use tracing_subscriber::{fmt, EnvFilter};
+use tracing_subscriber::{EnvFilter, fmt};
 
 fn init_config() -> Result<AppConfig, Box<dyn std::error::Error + Send + Sync>> {
     if let Err(e) = dotenvy::dotenv() {
@@ -34,7 +34,11 @@ fn init_config() -> Result<AppConfig, Box<dyn std::error::Error + Send + Sync>> 
     let database: DatabaseConfig = envy::prefixed("DB_").from_env()?;
     let email: EmailConfig = envy::prefixed("SMTP_").from_env()?;
     let jwt: JwtConfig = envy::prefixed("JWT_").from_env()?;
-    Ok(AppConfig { database, email, jwt })
+    Ok(AppConfig {
+        database,
+        email,
+        jwt,
+    })
 }
 
 async fn init() -> Result<AppState, Box<dyn std::error::Error + Send + Sync>> {
@@ -114,7 +118,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     let app = Router::new()
         .nest("/api/v1", api::v1::router())
-        .layer(axum::middleware::map_response(api::error::normalize_rejection))
+        .layer(axum::middleware::map_response(
+            api::error::normalize_rejection,
+        ))
         .layer(TraceLayer::new_for_http())
         .layer(build_cors())
         .with_state(state);

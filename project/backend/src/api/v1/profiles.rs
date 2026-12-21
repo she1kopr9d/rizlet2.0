@@ -1,10 +1,10 @@
 use crate::{
     api::{
+        dto::identity::{PublicDeckResponse, PublicProfileResponse},
         error::ApiError,
         extractors::CurrentUser,
         response::{ApiResponse, ApiResult},
     },
-    models::user::PublicProfile,
     repositories::user_repo,
     services::{error::ServiceError, profiles},
     state::AppState,
@@ -25,16 +25,25 @@ pub fn routes() -> Router<AppState> {
         .route("/avatars/{asset}", get(avatar))
 }
 
-async fn get_public_decks(State(state):State<AppState>,Path(username):Path<String>)->ApiResult<Vec<crate::models::user::PublicDeck>>{
-    Ok(ApiResponse::ok(profiles::public_decks(&state,&username).await?))
+async fn get_public_decks(
+    State(state): State<AppState>,
+    Path(username): Path<String>,
+) -> ApiResult<Vec<PublicDeckResponse>> {
+    Ok(ApiResponse::ok(
+        profiles::public_decks(&state, &username)
+            .await?
+            .into_iter()
+            .map(Into::into)
+            .collect(),
+    ))
 }
 
 async fn get_profile(
     State(state): State<AppState>,
     Path(username): Path<String>,
-) -> ApiResult<PublicProfile> {
+) -> ApiResult<PublicProfileResponse> {
     Ok(ApiResponse::ok(
-        profiles::public_profile(&state, &username).await?,
+        profiles::public_profile(&state, &username).await?.into(),
     ))
 }
 

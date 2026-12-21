@@ -14,7 +14,7 @@ pub struct User {
     pub created_at: DateTime<Utc>,
 }
 
-#[derive(Debug, Serialize, FromRow)]
+#[derive(Debug, FromRow)]
 pub struct AdminUser {
     pub id: u64,
     pub display_name: String,
@@ -24,7 +24,7 @@ pub struct AdminUser {
     pub created_at: DateTime<Utc>,
 }
 
-#[derive(Serialize, FromRow)]
+#[derive(Debug, FromRow)]
 pub struct PublicProfile {
     pub username: String,
     pub display_name: String,
@@ -35,7 +35,7 @@ pub struct PublicProfile {
     pub day_streak: i64,
 }
 
-#[derive(Debug, Serialize, FromRow)]
+#[derive(Debug, FromRow)]
 pub struct PublicDeck {
     pub deck_id: u64,
     pub title: String,

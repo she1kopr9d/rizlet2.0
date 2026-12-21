@@ -1,7 +1,7 @@
+pub mod catalog;
+pub mod learning;
+pub mod learning_admin;
 pub mod rbac_repo;
 pub mod refresh_token_repo;
-pub mod user_repo;
-pub mod catalog;
-pub mod learning_admin;
 pub mod user_decks;
-pub mod learning;
+pub mod user_repo;

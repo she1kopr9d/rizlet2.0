@@ -14,9 +14,17 @@ pub async fn public_profile(
         .ok_or(ServiceError::NotFound)
 }
 
-pub async fn public_decks(state:&AppState,username:&str)->Result<Vec<crate::models::user::PublicDeck>,ServiceError>{
-    if user_repo::find_public_profile(&state.db,username).await?.is_none(){return Err(ServiceError::NotFound)}
-    Ok(user_repo::find_public_decks(&state.db,username).await?)
+pub async fn public_decks(
+    state: &AppState,
+    username: &str,
+) -> Result<Vec<crate::models::user::PublicDeck>, ServiceError> {
+    if user_repo::find_public_profile(&state.db, username)
+        .await?
+        .is_none()
+    {
+        return Err(ServiceError::NotFound);
+    }
+    Ok(user_repo::find_public_decks(&state.db, username).await?)
 }
 
 fn normalize(bytes: &[u8]) -> Result<Vec<u8>, ServiceError> {

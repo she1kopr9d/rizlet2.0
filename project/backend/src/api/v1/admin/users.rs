@@ -7,12 +7,12 @@ use serde::Deserialize;
 
 use crate::{
     api::{
+        dto::identity::AdminUserResponse,
         error::ApiError,
         extractors::Requires,
         response::{ApiResponse, ApiResult, PaginatedResult},
     },
     common::pagination::Pagination,
-    models::user::AdminUser,
     rbac::permissions::{UsersRead, UsersWrite},
     services::users,
     state::AppState,
@@ -33,10 +33,11 @@ pub async fn list(
     _: Requires<UsersRead>,
     pagination: Pagination,
     Query(search): Query<UserSearch>,
-) -> PaginatedResult<AdminUser> {
+) -> PaginatedResult<AdminUserResponse> {
     Ok(
         users::list(&state, pagination, search.q.as_deref().unwrap_or_default())
             .await?
+            .map(Into::into)
             .into(),
     )
 }
@@ -45,8 +46,8 @@ pub async fn get(
     State(state): State<AppState>,
     _: Requires<UsersRead>,
     Path(id): Path<u64>,
-) -> ApiResult<AdminUser> {
-    Ok(ApiResponse::ok(users::get(&state, id).await?))
+) -> ApiResult<AdminUserResponse> {
+    Ok(ApiResponse::ok(users::get(&state, id).await?.into()))
 }
 
 pub async fn update_email(
@@ -54,9 +55,9 @@ pub async fn update_email(
     _: Requires<UsersWrite>,
     Path(id): Path<u64>,
     Json(body): Json<UpdateEmail>,
-) -> ApiResult<AdminUser> {
+) -> ApiResult<AdminUserResponse> {
     Ok(ApiResponse::ok(
-        users::update_email(&state, id, &body.email).await?,
+        users::update_email(&state, id, &body.email).await?.into(),
     ))
 }
 

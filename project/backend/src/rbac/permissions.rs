@@ -46,7 +46,13 @@ impl Permission for ContentManage {
     const CODE: &'static str = CONTENT_MANAGE.code;
 }
 
-pub const ALL: &[PermissionDef] = &[USERS_READ, USERS_WRITE, ADMIN_PANEL, ROLES_MANAGE, CONTENT_MANAGE];
+pub const ALL: &[PermissionDef] = &[
+    USERS_READ,
+    USERS_WRITE,
+    ADMIN_PANEL,
+    ROLES_MANAGE,
+    CONTENT_MANAGE,
+];
 
 pub trait Permission {
     const CODE: &'static str;
@@ -98,9 +104,7 @@ pub fn validate_registry() -> Result<(), String> {
     }
     for code in &marker_codes {
         if !registry_codes.contains(code) {
-            return Err(format!(
-                "Маркер с кодом '{code}' есть, но нет в ALL"
-            ));
+            return Err(format!("Маркер с кодом '{code}' есть, но нет в ALL"));
         }
     }
 

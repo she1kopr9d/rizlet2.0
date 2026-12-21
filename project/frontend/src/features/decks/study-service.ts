@@ -11,6 +11,7 @@ export interface StudyService {
   card(id: number, term: string, translation: string): Promise<void>
   importCards(id: number, cards: Array<{ term: string; translation: string }>): Promise<number>
   addTag(id: number, tag: string): Promise<void>
+  removeTag(id: number, tag: string): Promise<void>
   removeCard(id: number, cardId: number): Promise<void>
   subscribe(id: number): Promise<void>
   unsubscribe(id: number): Promise<void>
@@ -27,6 +28,7 @@ export class RemoteStudyProxy implements StudyService {
   card(id: number, term: string, translation: string) { return remoteApi.card(id, term, translation) }
   importCards(id: number, cards: Array<{ term: string; translation: string }>) { return remoteApi.importCards(id, cards) }
   addTag(id: number, tag: string) { return remoteApi.addTag(id, tag) }
+  removeTag(id: number, tag: string) { return remoteApi.removeTag(id, tag) }
   removeCard(id: number, cardId: number) { return remoteApi.removeCard(id, cardId) }
   subscribe(id: number) { return remoteApi.subscribe(id) }
   unsubscribe(id: number) { return remoteApi.unsubscribe(id) }
@@ -45,6 +47,7 @@ export class StudyFacade implements StudyService {
   card = (id: number, term: string, translation: string) => this.remote.card(id, term, translation)
   importCards = (id: number, cards: Array<{ term: string; translation: string }>) => this.remote.importCards(id, cards)
   addTag = (id: number, tag: string) => this.remote.addTag(id, tag)
+  removeTag = (id: number, tag: string) => this.remote.removeTag(id, tag)
   removeCard = (id: number, cardId: number) => this.remote.removeCard(id, cardId)
   subscribe = (id: number) => this.remote.subscribe(id)
   unsubscribe = (id: number) => this.remote.unsubscribe(id)

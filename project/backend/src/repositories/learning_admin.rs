@@ -1,6 +1,7 @@
 use crate::{
-    api::dto::{administration::*, learning::*},
+    api::dto::administration::{SettingsInput, StatsInput},
     common::pagination::Pagination,
+    models::learning::{Answer, LearnerDetails, LearningSettings, ModuleDetails, UserStats},
 };
 use sqlx::MySqlPool;
 
@@ -42,11 +43,23 @@ pub async fn learner(db: &MySqlPool, id: u64) -> sqlx::Result<LearnerDetails> {
         progress,
     })
 }
-pub async fn save_stats(db: &MySqlPool, id: u64, input: StatsInput) -> sqlx::Result<UserStatsDto> {
+
+pub async fn save_stats(db: &MySqlPool, id: u64, input: StatsInput) -> sqlx::Result<UserStats> {
     let mut tx = db.begin().await?;
-    sqlx::query("UPDATE user_stats SET exam_streak=?,max_exam_streak=?,day_streak=?,max_day_streak=?,skips_left=?,last_activity_date=? WHERE user_id=?")
-        .bind(input.exam_streak).bind(input.max_exam_streak).bind(input.day_streak).bind(input.max_day_streak)
-        .bind(input.skips_left).bind(input.last_activity_date).bind(id).execute(&mut *tx).await?;
+    sqlx::query(
+        "UPDATE user_stats
+        SET exam_streak=?, max_exam_streak=?, day_streak=?, max_day_streak=?, skips_left=?, last_activity_date=?
+        WHERE user_id=?",
+    )
+        .bind(input.exam_streak)
+        .bind(input.max_exam_streak)
+        .bind(input.day_streak)
+        .bind(input.max_day_streak)
+        .bind(input.skips_left)
+        .bind(input.last_activity_date)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
     let stats = sqlx::query_as("SELECT * FROM user_stats WHERE user_id=?")
         .bind(id)
         .fetch_one(&mut *tx)
@@ -54,15 +67,25 @@ pub async fn save_stats(db: &MySqlPool, id: u64, input: StatsInput) -> sqlx::Res
     tx.commit().await?;
     Ok(stats)
 }
+
 pub async fn save_settings(
     db: &MySqlPool,
     id: u64,
     input: SettingsInput,
-) -> sqlx::Result<LearningSettingsDto> {
+) -> sqlx::Result<LearningSettings> {
     let mut tx = db.begin().await?;
-    sqlx::query("UPDATE learning_settings SET avg_time_sec=?,time_factor=?,iterations=?,pass_threshold=? WHERE user_id=?")
-        .bind(input.avg_time_sec).bind(input.time_factor).bind(input.iterations).bind(input.pass_threshold)
-        .bind(id).execute(&mut *tx).await?;
+    sqlx::query(
+        "UPDATE learning_settings
+        SET avg_time_sec=?, time_factor=?, iterations=?, pass_threshold=?
+        WHERE user_id=?",
+    )
+    .bind(input.avg_time_sec)
+    .bind(input.time_factor)
+    .bind(input.iterations)
+    .bind(input.pass_threshold)
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
     let settings = sqlx::query_as("SELECT * FROM learning_settings WHERE user_id=?")
         .bind(id)
         .fetch_one(&mut *tx)
@@ -70,6 +93,7 @@ pub async fn save_settings(
     tx.commit().await?;
     Ok(settings)
 }
+
 pub async fn module(db: &MySqlPool, id: u64) -> sqlx::Result<ModuleDetails> {
     let mut tx = db.begin().await?;
     let module = sqlx::query_as("SELECT * FROM modules WHERE module_id=?")
@@ -90,8 +114,17 @@ pub async fn module(db: &MySqlPool, id: u64) -> sqlx::Result<ModuleDetails> {
             .bind(id)
             .fetch_all(&mut *tx)
             .await?;
-    let tasks=sqlx::query_as("SELECT t.* FROM lesson_tasks t JOIN lessons l USING(lesson_id) WHERE l.module_id=? ORDER BY l.position,t.position LIMIT 1500")
-        .bind(id).fetch_all(&mut *tx).await?;
+    let tasks = sqlx::query_as(
+        "SELECT t.*
+        FROM lesson_tasks t
+        JOIN lessons l USING(lesson_id)
+        WHERE l.module_id=?
+        ORDER BY l.position, t.position
+        LIMIT 1500",
+    )
+    .bind(id)
+    .fetch_all(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(ModuleDetails {
         module,
@@ -101,7 +134,8 @@ pub async fn module(db: &MySqlPool, id: u64) -> sqlx::Result<ModuleDetails> {
         tasks,
     })
 }
-pub async fn answers(db: &MySqlPool, id: u64, page: Pagination) -> sqlx::Result<Vec<AnswerDto>> {
+
+pub async fn answers(db: &MySqlPool, id: u64, page: Pagination) -> sqlx::Result<Vec<Answer>> {
     let mut tx = db.begin().await?;
     sqlx::query_scalar::<_, u64>("SELECT session_id FROM study_sessions WHERE session_id=?")
         .bind(id)
