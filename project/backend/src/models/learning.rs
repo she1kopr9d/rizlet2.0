@@ -187,7 +187,13 @@ pub struct LearnerTask {
     pub exercise_type: String,
     pub prompt: String,
     pub audio_text: Option<String>,
-    pub choices: Vec<String>,
+    pub choices: Vec<LearnerChoice>,
+}
+
+#[derive(Debug, Clone)]
+pub struct LearnerChoice {
+    pub id: u64,
+    pub text: String,
 }
 
 #[derive(Debug)]
@@ -274,7 +280,56 @@ pub enum ExerciseType {
     ListenTranslation,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum VerificationStrategy {
+    NormalizedText,
+    ChoiceId,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ExerciseDefinition {
+    pub exercise_type: ExerciseType,
+    pub verification: VerificationStrategy,
+}
+
+/// Creates the matching question format and server-side answer strategy.
+pub struct ExerciseFactory;
+
+impl ExerciseFactory {
+    pub fn create(
+        position: u32,
+        term_code: &str,
+        translation_code: &str,
+        legacy: bool,
+    ) -> ExerciseDefinition {
+        let exercise_type =
+            ExerciseType::for_position(position, term_code, translation_code, legacy);
+        Self::for_type(exercise_type)
+    }
+
+    pub fn for_type(exercise_type: ExerciseType) -> ExerciseDefinition {
+        let verification = match exercise_type {
+            ExerciseType::ChooseTerm | ExerciseType::ChooseTranslation => {
+                VerificationStrategy::ChoiceId
+            }
+            _ => VerificationStrategy::NormalizedText,
+        };
+        ExerciseDefinition {
+            exercise_type,
+            verification,
+        }
+    }
+}
+
 impl ExerciseType {
+    pub fn write_fallback(self) -> Self {
+        match self {
+            Self::ChooseTerm => Self::WriteTerm,
+            Self::ChooseTranslation => Self::WriteTranslation,
+            other => other,
+        }
+    }
+
     pub fn for_position(
         position: u32,
         term_code: &str,
@@ -321,7 +376,17 @@ impl ExerciseType {
 
 #[cfg(test)]
 mod tests {
-    use super::ExerciseType;
+    use super::{ExerciseFactory, ExerciseType, VerificationStrategy};
+
+    #[test]
+    fn exercise_factory_pairs_choice_views_with_id_verification() {
+        let definition = ExerciseFactory::create(3, "it", "ru", false);
+        assert_eq!(definition.exercise_type, ExerciseType::ChooseTerm);
+        assert_eq!(definition.verification, VerificationStrategy::ChoiceId);
+        let fallback = ExerciseFactory::for_type(definition.exercise_type.write_fallback());
+        assert_eq!(fallback.exercise_type, ExerciseType::WriteTerm);
+        assert_eq!(fallback.verification, VerificationStrategy::NormalizedText);
+    }
 
     #[test]
     fn new_lessons_prompt_for_the_term_first_and_listen_to_it() {

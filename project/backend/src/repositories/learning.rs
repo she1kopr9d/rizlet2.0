@@ -1,7 +1,8 @@
 use crate::models::learning::{
-    ExerciseType, LearnerLesson, LearnerLessonSummary, LearnerModule, LearnerModuleLesson,
-    LearnerTask, LearningHistory, LearningHistoryAnswer, LearningHistorySession, LessonAnswer,
-    LessonAnswerHistory, LessonPreview, LessonPreviewWord, LessonResult, NewModule,
+    ExerciseFactory, ExerciseType, LearnerChoice, LearnerLesson, LearnerLessonSummary,
+    LearnerModule, LearnerModuleLesson, LearnerTask, LearningHistory, LearningHistoryAnswer,
+    LearningHistorySession, LessonAnswer, LessonAnswerHistory, LessonPreview, LessonPreviewWord,
+    LessonResult, NewModule, VerificationStrategy,
 };
 use rust_decimal::{Decimal, prelude::ToPrimitive};
 use sqlx::{MySql, Transaction};
@@ -9,6 +10,9 @@ use sqlx::{MySql, Transaction};
 #[derive(Debug, Clone)]
 pub struct AnswerContext {
     pub block_id: u64,
+    pub correct_choice_id: u64,
+    pub choices: Vec<LearnerChoice>,
+    pub verification: VerificationStrategy,
     pub exercise_type: ExerciseType,
     pub legacy_exercises: bool,
     pub term: String,
@@ -26,6 +30,8 @@ pub async fn answer_context(
 ) -> sqlx::Result<AnswerContext> {
     let (
         block_id,
+        source_block_id,
+        deck_id,
         term,
         translation,
         source_code,
@@ -36,6 +42,8 @@ pub async fn answer_context(
         legacy_exercises,
     ): (
         u64,
+        u64,
+        u64,
         String,
         String,
         String,
@@ -45,7 +53,7 @@ pub async fn answer_context(
         u8,
         bool,
     ) = sqlx::query_as(
-        "SELECT target_block.block_id, source_asset.body, target_asset.body,
+        "SELECT target_block.block_id, source_block.block_id, md.deck_id, source_asset.body, target_asset.body,
             d.source_code, d.target_code, m.avg_time_sec, m.time_factor, m.iterations,
             EXISTS(
                 SELECT 1 FROM study_sessions s
@@ -67,6 +75,19 @@ pub async fn answer_context(
             AND m.user_id=?
             AND source_asset.kind='TEXT'
             AND target_asset.kind='TEXT'
+            AND NOT EXISTS(
+                SELECT 1 FROM lesson_tasks earlier
+                WHERE earlier.lesson_id=l.lesson_id
+                    AND earlier.position<lt.position
+                    AND NOT EXISTS(
+                        SELECT 1 FROM answers answered
+                        JOIN study_sessions active_session USING(session_id)
+                        WHERE active_session.user_id=m.user_id
+                            AND active_session.lesson_id=l.lesson_id
+                            AND active_session.finished_at IS NULL
+                            AND answered.sequence_no=earlier.position
+                    )
+            )
             AND (EXISTS(SELECT 1
                 FROM lesson_completions c
                 WHERE c.user_id=m.user_id
@@ -91,14 +112,50 @@ pub async fn answer_context(
     let time_factor = time_factor
         .to_f64()
         .ok_or_else(|| sqlx::Error::Decode(std::io::Error::other("Invalid time_factor").into()))?;
+    let definition =
+        ExerciseFactory::create(position, &source_code, &target_code, legacy_exercises);
+    let mut exercise_type = definition.exercise_type;
+    let (choice_pool, correct_choice_id) = match exercise_type {
+        ExerciseType::ChooseTerm => {
+            let pool: Vec<(u64, String)> = sqlx::query_as(
+                "SELECT source_block.block_id, source_asset.body
+                FROM cards c
+                JOIN blocks source_block ON source_block.card_id=c.card_id AND source_block.position=1
+                JOIN assets source_asset ON source_asset.asset_id=source_block.asset_id
+                WHERE c.deck_id=? AND source_asset.kind='TEXT' ORDER BY c.position",
+            )
+            .bind(deck_id)
+            .fetch_all(db)
+            .await?;
+            (Some(pool), source_block_id)
+        }
+        ExerciseType::ChooseTranslation => {
+            let pool: Vec<(u64, String)> = sqlx::query_as(
+                "SELECT target_block.block_id, target_asset.body
+                FROM cards c
+                JOIN blocks target_block ON target_block.card_id=c.card_id AND target_block.position=2
+                JOIN assets target_asset ON target_asset.asset_id=target_block.asset_id
+                WHERE c.deck_id=? AND target_asset.kind='TEXT' ORDER BY c.position",
+            )
+            .bind(deck_id)
+            .fetch_all(db)
+            .await?;
+            (Some(pool), block_id)
+        }
+        _ => (None, 0),
+    };
+    let choices = choice_pool
+        .map(|pool| choices_for(&pool, correct_choice_id))
+        .unwrap_or_default();
+    if choices.len() < 4 {
+        exercise_type = exercise_type.write_fallback();
+    }
     Ok(AnswerContext {
         block_id,
-        exercise_type: ExerciseType::for_position(
-            position,
-            &source_code,
-            &target_code,
-            legacy_exercises,
-        ),
+        correct_choice_id,
+        choices,
+        verification: ExerciseFactory::for_type(exercise_type).verification,
+        exercise_type,
         legacy_exercises,
         term,
         translation,
@@ -111,7 +168,7 @@ pub async fn answer_context(
 pub async fn record_lesson_answer(
     db: &sqlx::MySqlPool,
     answer: LessonAnswer<'_>,
-) -> sqlx::Result<bool> {
+) -> sqlx::Result<Option<String>> {
     let LessonAnswer {
         user_id,
         lesson_id,
@@ -147,7 +204,7 @@ pub async fn record_lesson_answer(
     let session_id = if let Some((id, session_legacy_exercises)) = session {
         if session_legacy_exercises != legacy_exercises {
             tx.rollback().await?;
-            return Ok(false);
+            return Ok(None);
         }
         id
     } else {
@@ -170,7 +227,18 @@ pub async fn record_lesson_answer(
         .await?;
     if let Some((saved_block, saved_response)) = existing {
         tx.rollback().await?;
-        return Ok(saved_block == block_id && saved_response.as_deref() == Some(response_text));
+        return if saved_block == block_id && saved_response.as_deref() == Some(response_text) {
+            let state: String = sqlx::query_scalar(
+                "SELECT state FROM block_progress WHERE user_id=? AND block_id=?",
+            )
+            .bind(user_id)
+            .bind(block_id)
+            .fetch_one(db)
+            .await?;
+            Ok(Some(state))
+        } else {
+            Ok(None)
+        };
     }
     sqlx::query(
         "INSERT INTO answers(session_id, sequence_no, block_id, response_text, elapsed_sec, is_correct, quality, weight_used)
@@ -186,8 +254,35 @@ pub async fn record_lesson_answer(
             .bind(weight_used)
             .execute(&mut *tx)
             .await?;
+    sqlx::query(
+        "UPDATE block_progress bp
+        JOIN lessons current_lesson ON current_lesson.lesson_id=?
+        SET bp.state=CASE
+            WHEN NOT EXISTS(
+                SELECT 1 FROM lesson_tasks future_task
+                JOIN lessons future_lesson USING(lesson_id)
+                WHERE future_lesson.module_id=current_lesson.module_id
+                    AND future_lesson.position>current_lesson.position
+                    AND future_task.block_id=bp.block_id
+            ) THEN 'READY'
+            WHEN bp.state='NEW' THEN 'LEARNING'
+            ELSE bp.state
+        END
+        WHERE bp.user_id=? AND bp.block_id=? AND bp.state IN ('NEW','LEARNING','READY')",
+    )
+    .bind(lesson_id)
+    .bind(user_id)
+    .bind(block_id)
+    .execute(&mut *tx)
+    .await?;
+    let progress_state: String =
+        sqlx::query_scalar("SELECT state FROM block_progress WHERE user_id=? AND block_id=?")
+            .bind(user_id)
+            .bind(block_id)
+            .fetch_one(&mut *tx)
+            .await?;
     tx.commit().await?;
-    Ok(true)
+    Ok(Some(progress_state))
 }
 
 pub async fn learner_module(
@@ -350,8 +445,8 @@ pub async fn learner_lesson(
     .bind(user_id)
     .fetch_one(db)
     .await?;
-    let rows: Vec<(u32, u64, String, String, String, String)> = sqlx::query_as(
-        "SELECT lt.position, lt.block_id, source_asset.body, target_asset.body, d.source_code, d.target_code
+    let rows: Vec<(u32, u64, u64, String, String, String, String)> = sqlx::query_as(
+        "SELECT lt.position, lt.block_id, source_block.block_id, source_asset.body, target_asset.body, d.source_code, d.target_code
         FROM lesson_tasks lt
         JOIN blocks answer_block ON answer_block.block_id=lt.block_id
             AND answer_block.position=2
@@ -370,15 +465,15 @@ pub async fn learner_lesson(
     .bind(lesson_id)
     .fetch_all(db)
     .await?;
-    let (source_pool, target_pool): (Vec<String>, Vec<String>) = {
+    let (source_pool, target_pool): (Vec<(u64, String)>, Vec<(u64, String)>) = {
         let deck_id: u64 = sqlx::query_scalar(
             "SELECT md.deck_id FROM lessons l JOIN module_decks md USING(module_id) WHERE l.lesson_id=?",
         )
             .bind(lesson_id)
             .fetch_one(db)
             .await?;
-        let pool: Vec<(String, String)> = sqlx::query_as(
-            "SELECT source_asset.body, target_asset.body
+        let pool: Vec<(u64, u64, String, String)> = sqlx::query_as(
+            "SELECT source_block.block_id, target_block.block_id, source_asset.body, target_asset.body
             FROM cards c
             JOIN decks d USING(deck_id)
             JOIN blocks source_block ON source_block.card_id=c.card_id
@@ -396,27 +491,30 @@ pub async fn learner_lesson(
         .fetch_all(db)
         .await?;
         (
-            pool.iter().map(|row| row.0.clone()).collect(),
-            pool.iter().map(|row| row.1.clone()).collect(),
+            pool.iter().map(|row| (row.0, row.2.clone())).collect(),
+            pool.iter().map(|row| (row.1, row.3.clone())).collect(),
         )
     };
     let mut tasks = Vec::with_capacity(rows.len());
-    for (position, block_id, term, translation, term_code, translation_code) in rows {
-        let exercise_type =
-            ExerciseType::for_position(position, &term_code, &translation_code, legacy_exercises);
+    for (position, block_id, source_block_id, term, translation, term_code, translation_code) in
+        rows
+    {
+        let definition =
+            ExerciseFactory::create(position, &term_code, &translation_code, legacy_exercises);
+        let mut exercise_type = definition.exercise_type;
+        let options = match exercise_type {
+            ExerciseType::ChooseTranslation => choices_for(&target_pool, block_id),
+            ExerciseType::ChooseTerm => choices_for(&source_pool, source_block_id),
+            _ => Vec::new(),
+        };
+        if options.len() < 4 {
+            exercise_type = exercise_type.write_fallback();
+        }
         let (prompt, options, audio_text) = match exercise_type {
             ExerciseType::WriteTranslation => (term.clone(), Vec::new(), None),
             ExerciseType::WriteTerm => (translation.clone(), Vec::new(), None),
-            ExerciseType::ChooseTranslation => (
-                term.clone(),
-                choices_for(&target_pool, &translation, block_id),
-                None,
-            ),
-            ExerciseType::ChooseTerm => (
-                translation.clone(),
-                choices_for(&source_pool, &term, block_id),
-                None,
-            ),
+            ExerciseType::ChooseTranslation => (term.clone(), options, None),
+            ExerciseType::ChooseTerm => (translation.clone(), options, None),
             ExerciseType::ListenTranslation => {
                 (String::new(), Vec::new(), Some(translation.clone()))
             }
@@ -626,28 +724,68 @@ pub async fn module_history(
     })
 }
 
-fn choices_for(pool: &[String], correct: &str, seed: u64) -> Vec<String> {
-    let mut choices = vec![correct.to_string()];
+fn choices_for(pool: &[(u64, String)], correct_id: u64) -> Vec<LearnerChoice> {
+    let Some((_, correct)) = pool.iter().find(|(id, _)| *id == correct_id) else {
+        return Vec::new();
+    };
+    let mut choices = vec![LearnerChoice {
+        id: correct_id,
+        text: correct.clone(),
+    }];
     if pool.is_empty() {
         return choices;
     }
-    let start = seed as usize % pool.len();
+    let start = correct_id as usize % pool.len();
     for offset in 0..pool.len() {
-        let candidate = &pool[(start + offset) % pool.len()];
+        let (candidate_id, candidate) = &pool[(start + offset) % pool.len()];
         if !candidate.eq_ignore_ascii_case(correct)
             && !choices
                 .iter()
-                .any(|choice| choice.eq_ignore_ascii_case(candidate))
+                .any(|choice| choice.text.eq_ignore_ascii_case(candidate))
         {
-            choices.push(candidate.clone());
+            choices.push(LearnerChoice {
+                id: *candidate_id,
+                text: candidate.clone(),
+            });
             if choices.len() == 4 {
                 break;
             }
         }
     }
-    let correct_index = seed as usize % choices.len();
+    let correct_index = correct_id as usize % choices.len();
     choices.rotate_right(correct_index);
     choices
+}
+
+#[cfg(test)]
+mod choice_tests {
+    use super::choices_for;
+
+    #[test]
+    fn choices_keep_ids_and_remove_duplicate_text() {
+        let pool = vec![
+            (10, "mela".to_owned()),
+            (11, "pera".to_owned()),
+            (12, "MELA".to_owned()),
+            (13, "uva".to_owned()),
+            (14, "limone".to_owned()),
+        ];
+        let choices = choices_for(&pool, 10);
+        assert_eq!(choices.len(), 4);
+        assert!(choices.iter().any(|choice| choice.id == 10));
+        assert_eq!(
+            choices
+                .iter()
+                .filter(|choice| choice.text.eq_ignore_ascii_case("mela"))
+                .count(),
+            1
+        );
+        assert!(
+            choices
+                .iter()
+                .all(|choice| pool.iter().any(|(id, _)| *id == choice.id))
+        );
+    }
 }
 
 pub async fn complete_lesson(

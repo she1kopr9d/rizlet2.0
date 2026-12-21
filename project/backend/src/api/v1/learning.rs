@@ -137,12 +137,14 @@ async fn answer(
         lesson_id,
         position,
         input.response_text,
+        input.choice_id,
         input.elapsed_sec,
     )
     .await?;
     Ok(ApiResponse::ok(LearnerTaskAnswer {
         correct_answer: result.correct_answer,
         is_correct: result.is_correct,
+        progress_state: result.progress_state,
     }))
 }
 

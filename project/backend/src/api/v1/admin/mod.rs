@@ -2,6 +2,7 @@ mod administration;
 mod build_info;
 pub mod dto;
 pub mod handlers;
+mod test_user;
 mod users;
 
 use crate::state::AppState;
@@ -14,6 +15,9 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .merge(administration::routes())
         .route("/build-info", get(build_info::get))
+        .route("/test-user", get(test_user::status))
+        .route("/test-user/reset", post(test_user::reset))
+        .route("/test-user/2fa-code", post(test_user::issue_code))
         .route("/users", get(users::list))
         .route(
             "/users/{id}",

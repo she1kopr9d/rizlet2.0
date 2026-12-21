@@ -1,7 +1,7 @@
 use crate::{
     models::learning::{
         ExerciseType, LearnerLesson, LearnerModule, LearningHistory, LessonAnswer, LessonPreview,
-        LessonResult, NewModule,
+        LessonResult, NewModule, VerificationStrategy,
     },
     repositories::learning,
     services::{
@@ -189,6 +189,7 @@ pub struct AnswerEvaluation {
     pub elapsed_sec: f64,
     pub quality: f64,
     pub weight_used: f64,
+    pub progress_state: String,
 }
 
 pub async fn submit_lesson_answer(
@@ -196,7 +197,8 @@ pub async fn submit_lesson_answer(
     user_id: u64,
     lesson_id: u64,
     position: u32,
-    response_text: String,
+    mut response_text: String,
+    choice_id: Option<u64>,
     elapsed_sec: f64,
 ) -> Result<AnswerEvaluation, ServiceError> {
     if !elapsed_sec.is_finite() || elapsed_sec < 0.0 || elapsed_sec > 86_400.0 {
@@ -204,7 +206,9 @@ pub async fn submit_lesson_answer(
             "Время ответа должно быть от 0 до 24 часов".into(),
         ));
     }
-    if response_text.trim().is_empty() || response_text.chars().count() > 2_000 {
+    if choice_id.is_none()
+        && (response_text.trim().is_empty() || response_text.chars().count() > 2_000)
+    {
         return Err(ServiceError::Validation(
             "Введите ответ длиной от 1 до 2000 символов".into(),
         ));
@@ -216,16 +220,39 @@ pub async fn submit_lesson_answer(
         .exercise_type
         .correct_answer(&context.term, &context.translation)
         .to_owned();
-    let is_choice = matches!(
-        context.exercise_type,
-        ExerciseType::ChooseTerm | ExerciseType::ChooseTranslation
-    );
+    if matches!(context.verification, VerificationStrategy::ChoiceId) {
+        if !context
+            .choices
+            .iter()
+            .any(|choice| Some(choice.id) == choice_id)
+        {
+            return Err(ServiceError::Validation(
+                "Выберите один из предложенных вариантов".into(),
+            ));
+        }
+        response_text = context
+            .choices
+            .iter()
+            .find(|choice| Some(choice.id) == choice_id)
+            .expect("choice was validated above")
+            .text
+            .clone();
+    } else if choice_id.is_some() {
+        return Err(ServiceError::Validation(
+            "Для этого задания введите ответ текстом".into(),
+        ));
+    }
     let weight = match context.exercise_type {
         ExerciseType::ChooseTerm | ExerciseType::ChooseTranslation => 0.75,
         ExerciseType::ListenTerm | ExerciseType::ListenTranslation => 1.25,
         _ => 1.0,
     };
-    let is_correct = answers_match(&response_text, &correct_answer, !is_choice);
+    let is_correct = match context.verification {
+        VerificationStrategy::ChoiceId => choice_id == Some(context.correct_choice_id),
+        VerificationStrategy::NormalizedText => {
+            answers_match(&response_text, &correct_answer, true)
+        }
+    };
     let model = LearningModel::from_settings(UserLearningSettings {
         avg_time_sec: context.avg_time_sec,
         time_factor: context.time_factor,
@@ -236,7 +263,7 @@ pub async fn submit_lesson_answer(
     let quality = model
         .answer_quality(is_correct, elapsed_sec, weight)
         .map_err(|error| ServiceError::Validation(error.to_string()))?;
-    let accepted = learning::record_lesson_answer(
+    let progress_state = learning::record_lesson_answer(
         &state.db,
         LessonAnswer {
             user_id,
@@ -253,17 +280,18 @@ pub async fn submit_lesson_answer(
     )
     .await
     .map_err(map_db)?;
-    if !accepted {
+    let Some(progress_state) = progress_state else {
         return Err(ServiceError::Conflict(
             "Ответ уже сохранён. Обновите урок, чтобы продолжить.",
         ));
-    }
+    };
     Ok(AnswerEvaluation {
         correct_answer,
         is_correct,
         elapsed_sec,
         quality,
         weight_used: weight,
+        progress_state,
     })
 }
 
@@ -314,6 +342,19 @@ fn answers_match(response: &str, correct: &str, allow_small_typo: bool) -> bool 
         previous = current;
     }
     previous[right.len()] <= limit
+}
+
+#[cfg(test)]
+mod answer_tests {
+    use super::answers_match;
+
+    #[test]
+    fn text_strategy_normalizes_case_and_punctuation_with_small_typo_support() {
+        assert!(answers_match("Mela!", "mela", true));
+        assert!(answers_match("mel", "mela", true));
+        assert!(!answers_match("pera", "mela", true));
+        assert!(!answers_match("mela", "pera", false));
+    }
 }
 
 pub async fn complete_lesson(

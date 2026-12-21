@@ -6,11 +6,12 @@ export type StartedModule=ModulePreview&{module_id:number}
 export type LearnerLessonSummary={lesson_id:number;position:number;task_count:number;completed:boolean;is_available:boolean}
 export type LearnerModule={module_id:number;title:string;lessons:LearnerLessonSummary[]}
 export type ExerciseType='write_target_to_source'|'write_source_to_target'|'choice_target_to_source'|'choice_source_to_target'|'listen_source'|'listen_target'
-export type LearnerTask={position:number;block_id:number;exercise_type:ExerciseType;prompt:string;audio_text:string|null;choices:string[]}
+export type LearnerChoice={id:number;text:string}
+export type LearnerTask={position:number;block_id:number;exercise_type:ExerciseType;prompt:string;audio_text:string|null;choices:LearnerChoice[]}
 export type LearnerLesson={module_id:number;module_title:string;source_code:string;target_code:string;lesson_id:number;position:number;lesson_count:number;completed:boolean;answered_positions:number[];tasks:LearnerTask[]}
 export type LessonPreview={module_id:number;module_title:string;lesson_id:number;position:number;lesson_count:number;source_code:string;target_code:string;words:{term:string;translation:string}[]}
 export type LearningHistory={module_id:number;sessions:{session_id:number;lesson_position:number;started_at:string;finished_at:string|null;answers:{sequence_no:number;term:string;response_text:string|null;correct_answer:string;is_correct:boolean;elapsed_sec:number;quality:number;weight_used:number}[]}[]}
-export type LearnerTaskAnswer={correct_answer:string;is_correct:boolean;elapsed_sec?:number;quality?:number;weight_used?:number}
+export type LearnerTaskAnswer={correct_answer:string;is_correct:boolean;elapsed_sec?:number;quality?:number;weight_used?:number;progress_state:'NEW'|'LEARNING'|'READY'|'FREE'|'MATURE'}
 export async function listDecks(signal?:AbortSignal){return(await get_auth_client()).getPage<Deck>('/decks/mine',{page:1,per_page:100},signal)}
 export async function preview(deck_id:number,signal?:AbortSignal){return(await get_auth_client()).get<ModulePreview>('/learning/modules/preview',{params:{deck_id},signal})}
 export async function start(deck_id:number){return(await get_auth_client()).post<StartedModule>('/learning/modules',{deck_id})}
@@ -19,7 +20,7 @@ export async function modules(signal?:AbortSignal){return(await get_auth_client(
 export async function lesson(lesson_id:number,signal?:AbortSignal){return(await get_auth_client()).get<LearnerLesson>(`/learning/lessons/${lesson_id}`,{signal})}
 export async function lessonPreview(lesson_id:number,signal?:AbortSignal){return(await get_auth_client()).get<LessonPreview>(`/learning/lessons/${lesson_id}/preview`,{signal})}
 export async function history(module_id:number,signal?:AbortSignal){return(await get_auth_client()).get<LearningHistory>(`/learning/modules/${module_id}/history`,{signal})}
-export async function answer(lesson_id:number,position:number,response_text:string,elapsed_sec:number,isAdmin:boolean){const path=isAdmin?`/admin/learning/lessons/${lesson_id}/tasks/${position}/answer`:`/learning/lessons/${lesson_id}/tasks/${position}/answer`;return(await get_auth_client()).post<LearnerTaskAnswer>(path,{response_text,elapsed_sec})}
+export async function answer(lesson_id:number,position:number,response_text:string,elapsed_sec:number,isAdmin:boolean,choice_id?:number){const path=isAdmin?`/admin/learning/lessons/${lesson_id}/tasks/${position}/answer`:`/learning/lessons/${lesson_id}/tasks/${position}/answer`;return(await get_auth_client()).post<LearnerTaskAnswer>(path,{response_text,choice_id,elapsed_sec})}
 export type LessonResult = {correct: number; incorrect: number}
 
 export async function completeLesson(lessonId: number) {

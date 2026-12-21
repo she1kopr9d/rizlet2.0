@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, BookOpen, Check, Clock3, GraduationCap, Volume2, X } from 'lucide-react'
 import { Alert, Button, EmptyState, Input, Loader } from '../../components/ui'
@@ -6,6 +6,7 @@ import { languageName } from '../../lib/deck-languages'
 import { useResource } from '../../hooks/useResource'
 import { useSessionProfile } from '../admin/access'
 import * as api from './api'
+import { TimedTask } from './TimedTask'
 import s from './LearningPage.module.css'
 
 function speak(text: string, languageCode: string) {
@@ -107,7 +108,7 @@ function LessonQuestion({lesson, task, advance}: {
 }) {
   const profile = useSessionProfile()
   const isAdmin = Boolean(profile?.permissions.includes('admin.panel'))
-  const started = useRef<number | null>(null)
+  const timedTask = useMemo(() => new TimedTask({ lessonId: lesson.lesson_id, position: task.position }), [lesson.lesson_id, task.position])
   const locked = useRef(false)
   const [response, setResponse] = useState('')
   const [result, setResult] = useState<api.LearnerTaskAnswer>()
@@ -124,8 +125,8 @@ function LessonQuestion({lesson, task, advance}: {
   }, [task.audio_text, answerCode])
 
   useEffect(() => {
-    started.current = performance.now()
-  }, [])
+    timedTask.startedAt()
+  }, [timedTask])
 
   useEffect(() => {
     if (!listening) return
@@ -138,23 +139,24 @@ function LessonQuestion({lesson, task, advance}: {
     return () => window.clearTimeout(timer)
   }, [result, advance])
 
-  const submit = useCallback(async (value: string) => {
-    if (locked.current || !value.trim()) return
+  const submit = useCallback(async (value: string, choiceId?: number) => {
+    if (locked.current || (!choiceId && !value.trim())) return
     locked.current = true
     setResponse(value)
     setSubmitting(true)
     setError('')
     try {
-      const submitted = performance.now()
-      const elapsed = (submitted - (started.current ?? submitted)) / 1000
-      setResult(await api.answer(lesson.lesson_id, task.position, value, elapsed, isAdmin))
+      const elapsed = timedTask.elapsedSeconds()
+      const answer = await api.answer(lesson.lesson_id, task.position, value, elapsed, isAdmin, choiceId)
+      timedTask.complete()
+      setResult(answer)
     } catch (reason) {
       locked.current = false
       setError(reason instanceof Error ? reason.message : 'Не удалось проверить ответ')
     } finally {
       setSubmitting(false)
     }
-  }, [isAdmin, lesson.lesson_id, task.position])
+  }, [isAdmin, lesson.lesson_id, task.position, timedTask])
 
   useEffect(() => {
     if (!choiceMode || disabled) return
@@ -163,7 +165,7 @@ function LessonQuestion({lesson, task, advance}: {
       const choice = task.choices[Number(event.key) - 1]
       if (choice) {
         event.preventDefault()
-        void submit(choice)
+        void submit(choice.text, choice.id)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -189,13 +191,13 @@ function LessonQuestion({lesson, task, advance}: {
       <div className={s.responseArea}>
         {choiceMode ? <div className={s.choiceList}>
           {task.choices.map((choice, i) => {
-            const selected = choice === response
+            const selected = choice.text === response
             const status = selected
               ? result ? result.is_correct ? s.choiceCorrect : s.choiceWrong : submitting ? s.choiceSelected : ''
-              : result && !result.is_correct && choice === result.correct_answer ? s.choiceRevealed : ''
-            return <button type="button" className={[s.choice, status].join(' ')} key={choice}
-              disabled={disabled} onClick={() => void submit(choice)}>
-              <span className={s.choiceHotkey}>{i + 1}</span><span lang={answerCode}>{choice}</span>
+              : result && !result.is_correct && choice.text === result.correct_answer ? s.choiceRevealed : ''
+            return <button type="button" className={[s.choice, status].join(' ')} key={choice.id}
+              disabled={disabled} onClick={() => void submit(choice.text, choice.id)}>
+              <span className={s.choiceHotkey}>{i + 1}</span><span lang={answerCode}>{choice.text}</span>
             </button>
           })}
           <span className={s.srOnly} role="status">{result && (result.is_correct ? 'Верно' : 'Неверно. Правильный ответ — ' + result.correct_answer)}</span>
@@ -222,6 +224,7 @@ function LessonQuestion({lesson, task, advance}: {
           <span>θ (вес модели) <strong>{result?.weight_used?.toFixed(2) ?? '1.00'}</strong></span>
         </div>
       </div>}
+      {result && <p className={s.exerciseHint} role="status">Состояние смысла: {result.progress_state === 'READY' ? 'готов к экзамену' : result.progress_state === 'LEARNING' ? 'изучается' : result.progress_state.toLowerCase()}</p>}
       {error && <Alert tone="danger">{error}</Alert>}
     </div>
   </section>

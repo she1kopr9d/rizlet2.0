@@ -48,6 +48,7 @@ async fn answer_diagnostics(
         lesson_id,
         position,
         input.response_text,
+        input.choice_id,
         input.elapsed_sec,
     )
     .await?;
@@ -57,6 +58,7 @@ async fn answer_diagnostics(
         elapsed_sec: result.elapsed_sec,
         quality: result.quality,
         weight_used: result.weight_used,
+        progress_state: result.progress_state,
     }))
 }
 

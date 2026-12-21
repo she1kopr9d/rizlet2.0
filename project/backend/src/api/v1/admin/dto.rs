@@ -1,5 +1,25 @@
 use serde::{Deserialize, Serialize};
 
+#[derive(Serialize)]
+pub struct TestUserStatus {
+    pub active: bool,
+    pub card_count: usize,
+}
+
+#[derive(Serialize)]
+pub struct TestUserCredentials {
+    pub username: &'static str,
+    pub email: &'static str,
+    pub password: String,
+    pub deck_title: &'static str,
+    pub card_count: usize,
+}
+
+#[derive(Serialize)]
+pub struct TestUserCode {
+    pub code: String,
+}
+
 #[derive(Deserialize)]
 pub struct CreateRolePayload {
     pub verbose_name: String,

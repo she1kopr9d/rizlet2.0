@@ -204,18 +204,28 @@ pub struct LearnerTask {
     pub exercise_type: String,
     pub prompt: String,
     pub audio_text: Option<String>,
-    pub choices: Vec<String>,
+    pub choices: Vec<LearnerChoice>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LearnerChoice {
+    pub id: u64,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LearnerTaskAnswer {
     pub correct_answer: String,
     pub is_correct: bool,
+    pub progress_state: String,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct SubmitLessonAnswer {
+    #[serde(default)]
     pub response_text: String,
+    #[serde(default)]
+    pub choice_id: Option<u64>,
     pub elapsed_sec: f64,
 }
 
@@ -226,6 +236,7 @@ pub struct LearnerTaskDiagnostics {
     pub elapsed_sec: f64,
     pub quality: f64,
     pub weight_used: f64,
+    pub progress_state: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -464,7 +475,16 @@ impl From<learning::LearnerTask> for LearnerTask {
             exercise_type: model.exercise_type,
             prompt: model.prompt,
             audio_text: model.audio_text,
-            choices: model.choices,
+            choices: model.choices.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<learning::LearnerChoice> for LearnerChoice {
+    fn from(model: learning::LearnerChoice) -> Self {
+        Self {
+            id: model.id,
+            text: model.text,
         }
     }
 }

@@ -4,6 +4,7 @@ pub mod jwt;
 pub mod learning;
 pub mod password;
 pub mod rbac;
+pub mod test_user;
 pub mod tokens;
 pub mod users;
 // Core equations are consumed by the lesson/exam/review services as those workflows are added.

@@ -1,5 +1,5 @@
 import { useOutletContext } from 'react-router-dom';
-import { Users, Shield, KeyRound, Library, GraduationCap, Info } from 'lucide-react';
+import { Users, Shield, KeyRound, Library, GraduationCap, Info, FlaskConical } from 'lucide-react';
 import type { MeResponse } from '../../api/auth/me';
 
 export const adminTabs = [
@@ -9,6 +9,7 @@ export const adminTabs = [
   { to: '/admin/roles', label: 'Роли', icon: Shield, permission: 'roles.manage' },
   { to: '/admin/permissions', label: 'Права', icon: KeyRound, permission: 'roles.manage' },
   { to: '/admin/build-info', label: 'О сборке', icon: Info, permission: 'admin.panel' },
+  { to: '/admin/testing', label: 'Тестирование', icon: FlaskConical, permission: 'admin.panel' },
 ];
 
 export function useSessionProfile() {
