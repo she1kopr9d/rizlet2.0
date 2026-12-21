@@ -239,7 +239,8 @@ pub async fn record_lesson_answer(
         tx.rollback().await?;
         return if saved_block == block_id && saved_response.as_deref() == Some(response_text) {
             let state: String = sqlx::query_scalar(
-                "SELECT state FROM block_progress WHERE user_id=? AND block_id=?",
+                "SELECT CAST(state AS CHAR CHARACTER SET utf8mb4)
+                FROM block_progress WHERE user_id=? AND block_id=?",
             )
             .bind(user_id)
             .bind(block_id)
@@ -285,12 +286,14 @@ pub async fn record_lesson_answer(
     .bind(block_id)
     .execute(&mut *tx)
     .await?;
-    let progress_state: String =
-        sqlx::query_scalar("SELECT state FROM block_progress WHERE user_id=? AND block_id=?")
-            .bind(user_id)
-            .bind(block_id)
-            .fetch_one(&mut *tx)
-            .await?;
+    let progress_state: String = sqlx::query_scalar(
+        "SELECT CAST(state AS CHAR CHARACTER SET utf8mb4)
+            FROM block_progress WHERE user_id=? AND block_id=?",
+    )
+    .bind(user_id)
+    .bind(block_id)
+    .fetch_one(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(Some(progress_state))
 }
