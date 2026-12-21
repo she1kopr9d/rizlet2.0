@@ -78,6 +78,59 @@ pub struct LearningModel {
     settings: UserLearningSettings,
 }
 
+// A plan validates the input, expands it into tasks, then arranges those tasks.
+trait PlanTemplate {
+    type Output;
+
+    fn meetings(&self, model: &LearningModel) -> u8;
+    fn arrange(&self, model: &LearningModel, tasks: Vec<u64>) -> Self::Output;
+
+    fn generate(
+        &self,
+        model: &LearningModel,
+        meanings: &[u64],
+    ) -> Result<Self::Output, ModelError> {
+        model.validate_meaning_count(meanings.len())?;
+        let tasks = (0..self.meetings(model))
+            .flat_map(|_| meanings.iter().copied())
+            .collect();
+        Ok(self.arrange(model, tasks))
+    }
+}
+
+struct LessonPlan;
+
+impl PlanTemplate for LessonPlan {
+    type Output = Vec<Vec<u64>>;
+
+    fn meetings(&self, model: &LearningModel) -> u8 {
+        model.settings.iterations
+    }
+
+    fn arrange(&self, model: &LearningModel, tasks: Vec<u64>) -> Self::Output {
+        let sizes = model.lesson_sizes(tasks.len());
+        let mut tasks = tasks.into_iter();
+        sizes
+            .into_iter()
+            .map(|size| tasks.by_ref().take(size).collect())
+            .collect()
+    }
+}
+
+struct ExamPlan;
+
+impl PlanTemplate for ExamPlan {
+    type Output = Vec<u64>;
+
+    fn meetings(&self, _model: &LearningModel) -> u8 {
+        1
+    }
+
+    fn arrange(&self, _model: &LearningModel, tasks: Vec<u64>) -> Self::Output {
+        tasks
+    }
+}
+
 impl LearningModel {
     pub fn from_settings(settings: UserLearningSettings) -> Result<Self, ModelError> {
         let c = constants();
@@ -137,25 +190,11 @@ impl LearningModel {
     }
 
     pub fn lesson_plan(&self, meanings: &[u64]) -> Result<Vec<Vec<u64>>, ModelError> {
-        self.validate_meaning_count(meanings.len())?;
-        let tasks: Vec<u64> = (0..self.settings.iterations)
-            .flat_map(|_| meanings.iter().copied())
-            .collect();
-        let mut cursor = 0;
-        Ok(self
-            .lesson_sizes(tasks.len())
-            .into_iter()
-            .map(|size| {
-                let chunk = tasks[cursor..cursor + size].to_vec();
-                cursor += size;
-                chunk
-            })
-            .collect())
+        LessonPlan.generate(self, meanings)
     }
 
     pub fn exam_plan(&self, meanings: &[u64]) -> Result<Vec<u64>, ModelError> {
-        self.validate_meaning_count(meanings.len())?;
-        Ok(meanings.to_vec())
+        ExamPlan.generate(self, meanings)
     }
 
     pub fn answer_quality(

@@ -77,8 +77,29 @@ function unsafe_auth_client(): HttpClient{
         {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${access_token}`,
-        }
+        },
+        refresh_after_unauthorized,
     );
+}
+
+async function refresh_after_unauthorized(): Promise<string | undefined> {
+    const refreshToken = localStorageAdapter.getItem(env.REFRESH_TOKEN);
+    if (!refreshToken) {
+        clear_tokens();
+        void go_to_login();
+        return undefined;
+    }
+    refreshing ??= refresh_api({ refresh_token: refreshToken })
+        .then(_update_tokens)
+        .finally(() => { refreshing = undefined; });
+    try {
+        await refreshing;
+        return localStorageAdapter.getItem(env.ACCESS_TOKEN) ?? undefined;
+    } catch {
+        clear_tokens();
+        void go_to_login();
+        return undefined;
+    }
 }
 
 function remember_location(path?: string): void {

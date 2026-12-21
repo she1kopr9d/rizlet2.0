@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Clock3, RotateCcw } from 'lucide-react'
 import { Alert, Button, EmptyState, Input, Loader } from '../../components/ui'
 import { useResource } from '../../hooks/useResource'
@@ -14,6 +14,7 @@ export default function ReviewPage() {
   const [result, setResult] = useState<api.ReviewAnswerOutcome>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const locked = useRef(false)
   const queue = queueOverride ?? data.data ?? []
   const item = queue[0]
   const blockId = item?.block_id
@@ -24,10 +25,11 @@ export default function ReviewPage() {
   useEffect(() => { if (item) timedTask.startedAt() }, [item, timedTask])
 
   if (data.loading) return <main className={s.page}><Loader /></main>
-  if (data.error) return <main className={s.page}><Alert tone="danger" title="Не удалось загрузить повторение">{data.error}</Alert></main>
+  if (data.error) return <main className={s.page}><Alert tone="danger" title="Не удалось загрузить повторение">{data.error}</Alert><Button onClick={data.reload}>Повторить загрузку</Button></main>
   if (!data.data) return <main className={s.page}><Loader /></main>
   async function submit() {
-    if (!item || busy || result || !response.trim()) return
+    if (!item || locked.current || busy || result || !response.trim()) return
+    locked.current = true
     setBusy(true)
     setError('')
     try {
@@ -42,6 +44,7 @@ export default function ReviewPage() {
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Не удалось сохранить ответ')
     } finally {
+      locked.current = false
       setBusy(false)
     }
   }
@@ -72,7 +75,7 @@ export default function ReviewPage() {
     </section> : item ? <section className={s.panel}>
       <span className={s.eyebrow}>СМЫСЛ {queue.length ? `1 ИЗ ${queue.length}` : ''} · ИНТЕРВАЛ {item.interval_days} ДН.</span>
       <div className={s.lessonTask}><h2 lang={item.source_code}>{item.prompt}</h2><Input aria-label="Ваш перевод" value={response} onChange={event => setResponse(event.target.value)} disabled={busy} onKeyDown={event => { if (event.key === 'Enter') void submit() }}/></div>
-      {error && <Alert tone="danger">{error}</Alert>}
+      {error && <><Alert tone="danger">{error}</Alert><Button variant="secondary" onClick={() => { setError(''); setResponse(''); setQueueOverride(undefined); setResult(undefined); data.reload() }}>Обновить очередь</Button></>}
       <Button variant="primary" loading={busy} disabled={!response.trim()} onClick={() => void submit()}>Ответить</Button>
     </section> : <EmptyState icon={<Check size={22}/>} title="На сегодня всё" description="Повторение завершено. Следующие смыслы появятся в очереди в назначенную дату."/>}
   </main>

@@ -28,7 +28,7 @@ export function ModuleCurriculumPage() {
   const load = useCallback((signal: AbortSignal) => api.module(moduleId, signal), [moduleId])
   const data = useResource(load)
   if (data.loading) return <main className={s.page}><Loader /></main>
-  if (data.error) return <main className={s.page}><Alert tone="danger" title="Не удалось открыть учебный план">{data.error}</Alert></main>
+  if (data.error) return <main className={s.page}><Alert tone="danger" title="Не удалось открыть учебный план">{data.error}</Alert><Button onClick={data.reload}>Повторить загрузку</Button></main>
   const module = data.data!
   const nextLesson = module.lessons.find(lesson => !lesson.completed && lesson.is_available)
   const completedLessons = module.lessons.filter(lesson => lesson.completed).length
@@ -46,7 +46,7 @@ export function LessonPage() {
   const load = useCallback((signal: AbortSignal) => api.lesson(id, signal), [id])
   const data = useResource(load)
   if (data.loading) return <main className={s.page}><Loader /></main>
-  if (!data.data) return <main className={s.page}><Alert tone="danger">{data.error}</Alert></main>
+  if (!data.data) return <main className={s.page}><Alert tone="danger">{data.error}</Alert><Button onClick={data.reload}>Повторить загрузку</Button></main>
   return <LessonRun key={id} lesson={data.data} />
 }
 
@@ -82,7 +82,7 @@ function LessonRun({lesson}: {lesson: api.LearnerLesson}) {
         <div><dt>Верных ответов</dt><dd className={s.scoreCorrect}>{summary.correct}</dd></div>
         <div><dt>Неверных ответов</dt><dd className={s.scoreIncorrect}>{summary.incorrect}</dd></div>
       </dl>
-      <Link className={s.startLesson} to="/progress" replace>К обучению <ArrowRight size={17}/></Link>
+      <Link className={s.startLesson} to={`/learning/modules/${lesson.module_id}`} replace>К учебному плану <ArrowRight size={17}/></Link>
     </section>
   </main>
   if (!task) return <main className={s.page}>{error
@@ -236,7 +236,7 @@ export function LessonPreviewPage() {
   const load = useCallback((signal: AbortSignal) => api.lessonPreview(id, signal), [id])
   const data = useResource(load)
   if (data.loading) return <main className={s.page}><Loader /></main>
-  if (data.error) return <main className={s.page}><Alert tone="danger" title="Не удалось открыть список слов">{data.error}</Alert></main>
+  if (data.error) return <main className={s.page}><Alert tone="danger" title="Не удалось открыть список слов">{data.error}</Alert><Button onClick={data.reload}>Повторить загрузку</Button></main>
   const lesson = data.data!
   return <main className={s.page}>
     <Link className={s.back} to={`/learning/modules/${lesson.module_id}`}><ArrowLeft size={15}/> К учебному плану</Link>
@@ -256,7 +256,7 @@ export function LearningHistoryPage() {
   const profile = useSessionProfile()
   const isAdmin = Boolean(profile?.permissions.includes('admin.panel'))
   if (data.loading) return <main className={s.page}><Loader /></main>
-  if (data.error) return <main className={s.page}><Alert tone="danger" title="Не удалось открыть историю">{data.error}</Alert></main>
+  if (data.error) return <main className={s.page}><Alert tone="danger" title="Не удалось открыть историю">{data.error}</Alert><Button onClick={data.reload}>Повторить загрузку</Button></main>
   const history = data.data!
   return <main className={s.page}>
     <Link className={s.back} to={`/learning/modules/${moduleId}`}><ArrowLeft size={15}/> К учебному плану</Link>

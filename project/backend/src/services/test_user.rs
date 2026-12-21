@@ -245,6 +245,24 @@ pub async fn reset(state: &AppState) -> Result<TestUserCredentials, ServiceError
     ];
     complete_fixture_lessons(&mut tx, user_id, module_ids[1]).await?;
     complete_fixture_lessons(&mut tx, user_id, module_ids[2]).await?;
+    seed_failed_exam(&mut tx, user_id, module_ids[2]).await?;
+    sqlx::query("DELETE lc FROM lesson_completions lc JOIN lessons l USING(lesson_id) WHERE lc.user_id=? AND l.module_id=?")
+        .bind(user_id)
+        .bind(module_ids[2])
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "UPDATE block_progress bp
+        JOIN lesson_tasks lt ON lt.block_id=bp.block_id
+        JOIN lessons l ON l.lesson_id=lt.lesson_id
+        SET bp.state='LEARNING'
+        WHERE bp.user_id=? AND l.module_id=?",
+    )
+    .bind(user_id)
+    .bind(module_ids[2])
+    .execute(&mut *tx)
+    .await?;
+    complete_fixture_lessons(&mut tx, user_id, module_ids[2]).await?;
     seed_passed_exam(&mut tx, user_id, module_ids[2]).await?;
     tx.commit().await?;
 
@@ -502,6 +520,48 @@ async fn seed_passed_exam(
     .bind(user_id)
     .execute(&mut **tx)
     .await?;
+    Ok(())
+}
+
+async fn seed_failed_exam(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    user_id: u64,
+    module_id: u64,
+) -> Result<(), ServiceError> {
+    let session_id = sqlx::query(
+        "INSERT INTO study_sessions(user_id,exam_module_id,started_at,finished_at,passed,legacy_exercises)
+        VALUES (?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),0,0)",
+    )
+    .bind(user_id)
+    .bind(module_id)
+    .execute(&mut **tx)
+    .await?
+    .last_insert_id();
+    let block_ids: Vec<u64> = sqlx::query_scalar(
+        "SELECT target_block.block_id
+        FROM module_decks md JOIN cards c USING(deck_id)
+        JOIN blocks target_block ON target_block.card_id=c.card_id AND target_block.position=2
+        JOIN assets target_asset ON target_asset.asset_id=target_block.asset_id
+        WHERE md.module_id=? AND target_asset.kind='TEXT' ORDER BY c.position",
+    )
+    .bind(module_id)
+    .fetch_all(&mut **tx)
+    .await?;
+    for (index, block_id) in block_ids.iter().enumerate() {
+        sqlx::query(
+            "INSERT INTO answers(session_id,sequence_no,block_id,response_text,elapsed_sec,is_correct,quality,weight_used)
+            VALUES (?,?,?,'incorrect demo answer',54,0,3.5,1)",
+        )
+        .bind(session_id)
+        .bind((index + 1) as u32)
+        .bind(block_id)
+        .execute(&mut **tx)
+        .await?;
+    }
+    sqlx::query("UPDATE user_stats SET last_activity_date=CURDATE() WHERE user_id=?")
+        .bind(user_id)
+        .execute(&mut **tx)
+        .await?;
     Ok(())
 }
 

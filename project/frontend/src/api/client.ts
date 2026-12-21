@@ -1,7 +1,10 @@
 import type { ApiResponse, ApiFailure, PaginatedResponse } from './contracts';
 // httpClient.ts
 import axios from 'axios';
-import type { AxiosInstance } from 'axios';
+import type { AxiosInstance, InternalAxiosRequestConfig } from 'axios';
+
+type RetryableRequest = InternalAxiosRequestConfig & { authRefreshRetried?: boolean }
+type UnauthorizedRefresh = () => Promise<string | undefined>
 
 /** Опции одного запроса */
 export interface RequestOptions<D = unknown> {
@@ -20,7 +23,7 @@ export interface RequestOptions<D = unknown> {
 export class HttpClient {
   protected readonly instance: AxiosInstance;
 
-  constructor(baseUrl: string, defaultHeaders?: Record<string, string>) {
+  constructor(baseUrl: string, defaultHeaders?: Record<string, string>, refreshUnauthorized?: UnauthorizedRefresh) {
     this.instance = axios.create({
       baseURL: baseUrl,
       headers: {
@@ -29,7 +32,18 @@ export class HttpClient {
         ...defaultHeaders,
       },
     });
-    this.instance.interceptors.response.use(undefined, (err: unknown) => {
+    this.instance.interceptors.response.use(undefined, async (err: unknown) => {
+      if (axios.isAxiosError(err) && err.response?.status === 401 && err.config && refreshUnauthorized) {
+        const config = err.config as RetryableRequest
+        if (!config.authRefreshRetried) {
+          config.authRefreshRetried = true
+          const accessToken = await refreshUnauthorized()
+          if (accessToken) {
+            config.headers.Authorization = `Bearer ${accessToken}`
+            return this.instance.request(config)
+          }
+        }
+      }
       if (axios.isAxiosError<ApiFailure>(err) && err.response?.data?.error?.message) {
         err.message = err.response.data.error.message;
       }

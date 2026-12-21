@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowRight, Check, GraduationCap, X } from 'lucide-react'
 import { Alert, Button, Input, Loader } from '../../components/ui'
@@ -17,18 +17,21 @@ export default function ExamPage() {
   const [showLatest, setShowLatest] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const startLocked = useRef(false)
 
   if (data.loading) return <main className={s.page}><Loader /></main>
-  if (!data.data) return <main className={s.page}><Alert tone="danger" title="Не удалось открыть экзамен">{data.error}</Alert></main>
+  if (!data.data) return <main className={s.page}><Alert tone="danger" title="Не удалось открыть экзамен">{data.error}</Alert><Button onClick={data.reload}>Повторить загрузку</Button></main>
   const exam = data.data
   const active = attempt ?? exam.attempt ?? undefined
   const latest = result ?? exam.latest_result ?? undefined
 
   async function begin() {
+    if (startLocked.current) return
+    startLocked.current = true
     setBusy(true); setError('')
     try { setAttempt(await api.startExam(moduleId)) }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Не удалось начать экзамен') }
-    finally { setBusy(false) }
+    finally { startLocked.current = false; setBusy(false) }
   }
 
   if (latest && showLatest) return <main className={s.page}>
@@ -68,11 +71,13 @@ function ExamRun({moduleId, title, attempt, onFinished}: {moduleId:number;title:
   const [feedback, setFeedback] = useState<api.ExamAnswerOutcome>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const taskPosition = task.position
+  const locked = useRef(false)
+  const taskPosition = task?.position ?? 0
   const timer = useMemo(() => new TimedTask({lessonId: -moduleId, position: taskPosition}), [moduleId, taskPosition])
-  if (!task) return <main className={s.page}><Loader/></main>
+  if (!task) return <main className={s.page}><Link className={s.back} to={`/learning/modules/${moduleId}`}>← К учебному плану</Link><Alert tone="info">Все вопросы уже отмечены как отвеченные. Обновите состояние экзамена, чтобы открыть итог.</Alert><Button onClick={() => window.location.reload()}>Обновить состояние</Button></main>
   async function submit() {
-    if (!answer.trim() || busy || feedback) return
+    if (!answer.trim() || locked.current || busy || feedback) return
+    locked.current = true
     setBusy(true); setError('')
     try {
       const outcome = await api.answerExam(moduleId, task.position, answer, timer?.elapsedSeconds() ?? 0)
@@ -80,7 +85,7 @@ function ExamRun({moduleId, title, attempt, onFinished}: {moduleId:number;title:
       if (outcome.result) onFinished(outcome.result)
       else { setFeedback(outcome); window.setTimeout(() => { setAnswered(current => [...current, task.position]); setAnswer(''); setFeedback(undefined) }, 1000) }
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Не удалось сохранить ответ') }
-    finally { setBusy(false) }
+    finally { locked.current = false; setBusy(false) }
   }
   return <main className={s.page}>
     <Link className={s.back} to={`/learning/modules/${moduleId}`}>← К учебному плану</Link>

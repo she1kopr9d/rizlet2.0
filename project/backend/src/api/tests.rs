@@ -287,7 +287,8 @@ async fn mysql_admin_users() {
     check_profile(&state, &secret).await;
     let started_at = state.build_info.started_at;
     let app = crate::api::v1::router().with_state(state);
-    let send = |actor, method: &'static str, path: &'static str, payload: serde_json::Value| {
+    let send = |actor, method: &'static str, path: &str, payload: serde_json::Value| {
+        let path = path.to_owned();
         let app = app.clone();
         let token = jwt::encode_access(actor, actor, &secret, 60).unwrap();
         async move {
@@ -640,7 +641,158 @@ async fn mysql_admin_users() {
         204
     );
     assert_eq!(send(1, "GET", "/admin/users/3", Value::Null).await.0, 404);
+    check_learning_cycle(&pool, send).await;
     pool.close().await;
+}
+
+async fn check_learning_cycle<F>(
+    pool: &sqlx::MySqlPool,
+    send: impl Fn(u64, &'static str, &str, Value) -> F,
+) where
+    F: std::future::Future<Output = (u16, Value)>,
+{
+    const OWNER: u64 = 2;
+    const OTHER: u64 = 1;
+    let (status, deck) = send(
+        OWNER,
+        "POST",
+        "/decks/mine",
+        json!({
+            "title": "T9 private deck", "source_code": "it", "target_code": "ru",
+            "is_public": false, "cards": [{"term": "libro", "translation": "книга"}]
+        }),
+    )
+    .await;
+    assert_eq!(status, 201, "{deck}");
+    let deck_id = deck["data"].as_u64().unwrap();
+    let deck_path = format!("/decks/{deck_id}");
+    assert_eq!(send(OTHER, "GET", &deck_path, Value::Null).await.0, 404);
+
+    let (status, module) = send(
+        OWNER,
+        "POST",
+        "/learning/modules",
+        json!({"deck_id": deck_id}),
+    )
+    .await;
+    assert_eq!(status, 201, "{module}");
+    let module_id = module["data"]["module_id"].as_u64().unwrap();
+    let module_path = format!("/learning/modules/{module_id}");
+    let exam_path = format!("{module_path}/exam/start");
+    assert_eq!(send(OTHER, "GET", &module_path, Value::Null).await.0, 404);
+    assert_eq!(send(OWNER, "POST", &exam_path, json!({})).await.0, 409);
+    let (_, plan) = send(OWNER, "GET", &module_path, Value::Null).await;
+    let lessons = plan["data"]["lessons"].as_array().unwrap();
+
+    for passed in [false, true] {
+        for lesson in lessons {
+            let lesson_id = lesson["lesson_id"].as_u64().unwrap();
+            let path = format!("/learning/lessons/{lesson_id}");
+            let (status, payload) = send(OWNER, "GET", &path, Value::Null).await;
+            assert_eq!(status, 200, "{payload}");
+            let tasks = payload["data"]["tasks"].as_array().unwrap();
+            for task in tasks {
+                let position = task["position"].as_u64().unwrap();
+                let mode = task["exercise_type"].as_str().unwrap();
+                let expected = match mode {
+                    "write_target_to_source" | "listen_source" => "libro",
+                    "write_source_to_target" | "listen_target" => "книга",
+                    _ => panic!("unexpected mode for one card: {mode}"),
+                };
+                let answer_path = format!("{path}/tasks/{position}/answer");
+                let input = json!({"response_text": expected, "elapsed_sec": 1.0});
+                let (status, answer) = send(OWNER, "POST", &answer_path, input.clone()).await;
+                assert_eq!(status, 200, "{answer}");
+                assert_eq!(answer["data"]["is_correct"], true);
+                if position == 1 {
+                    let before: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM answers")
+                        .fetch_one(pool)
+                        .await
+                        .unwrap();
+                    assert_eq!(send(OWNER, "POST", &answer_path, input).await.0, 200);
+                    let after: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM answers")
+                        .fetch_one(pool)
+                        .await
+                        .unwrap();
+                    assert_eq!(before, after);
+                }
+            }
+            assert_eq!(
+                send(OWNER, "POST", &format!("{path}/complete"), Value::Null)
+                    .await
+                    .0,
+                204
+            );
+        }
+        let (status, attempt) = send(OWNER, "POST", &exam_path, json!({})).await;
+        assert!(status == 200 || status == 201, "{status}: {attempt}");
+        assert_eq!(attempt["data"]["tasks"].as_array().unwrap().len(), 1);
+        let block_id = attempt["data"]["tasks"][0]["block_id"].as_u64().unwrap();
+        let response = if passed { "книга" } else { "ошибка" };
+        let (status, answer) = send(
+            OWNER,
+            "POST",
+            &format!("{module_path}/exam/tasks/1/answer"),
+            json!({"response_text": response, "elapsed_sec": 1.0}),
+        )
+        .await;
+        assert_eq!(status, 200, "{answer}");
+        let result = &answer["data"]["result"];
+        assert_eq!(result["passed"], passed);
+        let streak: u32 = sqlx::query_scalar("SELECT exam_streak FROM user_stats WHERE user_id=?")
+            .bind(OWNER)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        assert_eq!(streak, u32::from(passed));
+        if !passed {
+            assert_eq!(send(OWNER, "POST", &exam_path, json!({})).await.0, 409);
+            continue;
+        }
+        let due_date = chrono::Utc::now().date_naive() + chrono::Days::new(21);
+        assert_eq!(result["due_date"], json!(due_date));
+        let queue_path = "/learning/review";
+        assert_eq!(
+            send(OWNER, "GET", queue_path, Value::Null).await.1["data"],
+            json!([])
+        );
+        sqlx::query("UPDATE block_progress SET due_date=CURDATE() WHERE user_id=? AND block_id=?")
+            .bind(OWNER)
+            .bind(block_id)
+            .execute(pool)
+            .await
+            .unwrap();
+        let (status, queue) = send(OWNER, "GET", queue_path, Value::Null).await;
+        assert_eq!(status, 200, "{queue}");
+        assert_eq!(queue["data"][0]["block_id"], block_id);
+        assert_eq!(
+            send(OTHER, "GET", queue_path, Value::Null).await.1["data"],
+            json!([])
+        );
+        let review_path = format!("{queue_path}/{block_id}/answer");
+        let input = json!({"response_text": "книга", "elapsed_sec": 0.0});
+        assert_eq!(
+            send(OTHER, "POST", &review_path, input.clone()).await.0,
+            409
+        );
+        let (status, review) = send(OWNER, "POST", &review_path, input.clone()).await;
+        assert_eq!(status, 200, "{review}");
+        assert_eq!(review["data"]["is_correct"], true);
+        assert_eq!(review["data"]["old_interval_days"], 21);
+        assert!(review["data"]["new_interval_days"].as_u64().unwrap() > 21);
+        assert_eq!(send(OWNER, "POST", &review_path, input).await.0, 409);
+        assert_eq!(
+            send(OWNER, "GET", queue_path, Value::Null).await.1["data"],
+            json!([])
+        );
+    }
+    let (status, history) =
+        send(OWNER, "GET", &format!("{module_path}/history"), Value::Null).await;
+    assert_eq!(status, 200, "{history}");
+    let attempts = history["data"]["exam_attempts"].as_array().unwrap();
+    assert_eq!(attempts.len(), 2);
+    assert!(attempts.iter().any(|a| a["result"]["passed"] == false));
+    assert!(attempts.iter().any(|a| a["result"]["passed"] == true));
 }
 
 async fn check_profile(state: &crate::state::AppState, secret: &str) {
