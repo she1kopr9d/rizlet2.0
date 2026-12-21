@@ -174,6 +174,37 @@ pub struct LessonPreviewWord {
 pub struct LearningHistory {
     pub module_id: u64,
     pub sessions: Vec<LearningHistorySession>,
+    pub exam_attempts: Vec<ExamAttemptHistory>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExamAttemptHistory {
+    pub started_at: DateTime<Utc>,
+    pub finished_at: DateTime<Utc>,
+    pub result: ExamFinished,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExamFinished {
+    pub session_id: u64,
+    pub score: f64,
+    pub passed: bool,
+    pub pass_threshold: f64,
+    pub correct: usize,
+    pub total: usize,
+    pub due_date: Option<NaiveDate>,
+    pub answers: Vec<ExamAnswerDetail>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExamAnswerDetail {
+    pub sequence_no: u32,
+    pub term: String,
+    pub response_text: String,
+    pub correct_answer: String,
+    pub is_correct: bool,
+    pub elapsed_sec: f64,
+    pub quality: f64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -436,6 +467,46 @@ impl From<learning::LearningHistory> for LearningHistory {
         Self {
             module_id: model.module_id,
             sessions: model.sessions.into_iter().map(Into::into).collect(),
+            exam_attempts: model.exam_attempts.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<learning::ExamAttemptHistory> for ExamAttemptHistory {
+    fn from(model: learning::ExamAttemptHistory) -> Self {
+        Self {
+            started_at: model.started_at,
+            finished_at: model.finished_at,
+            result: model.result.into(),
+        }
+    }
+}
+
+impl From<learning::ExamFinished> for ExamFinished {
+    fn from(model: learning::ExamFinished) -> Self {
+        Self {
+            session_id: model.session_id,
+            score: model.score,
+            passed: model.passed,
+            pass_threshold: model.pass_threshold,
+            correct: model.correct,
+            total: model.total,
+            due_date: model.due_date,
+            answers: model.answers.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<learning::ExamAnswerDetail> for ExamAnswerDetail {
+    fn from(model: learning::ExamAnswerDetail) -> Self {
+        Self {
+            sequence_no: model.sequence_no,
+            term: model.term,
+            response_text: model.response_text,
+            correct_answer: model.correct_answer,
+            is_correct: model.is_correct,
+            elapsed_sec: model.elapsed_sec,
+            quality: model.quality,
         }
     }
 }

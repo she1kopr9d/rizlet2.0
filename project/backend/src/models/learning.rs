@@ -1,5 +1,6 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
+use serde::Serialize;
 use sqlx::FromRow;
 
 /// Read projection for `modules`.
@@ -157,6 +158,76 @@ pub struct LessonPreviewWord {
 pub struct LearningHistory {
     pub module_id: u64,
     pub sessions: Vec<LearningHistorySession>,
+    pub exam_attempts: Vec<ExamAttemptHistory>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ExamState {
+    pub module_id: u64,
+    pub module_title: String,
+    pub pass_threshold: f64,
+    pub lesson_count: usize,
+    pub completed_lesson_count: usize,
+    pub can_start: bool,
+    pub is_passed: bool,
+    pub attempt: Option<ExamAttempt>,
+    pub latest_result: Option<ExamFinished>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ExamAttempt {
+    pub session_id: u64,
+    pub tasks: Vec<ExamTask>,
+    pub answered_positions: Vec<u32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExamTask {
+    pub position: u32,
+    pub block_id: u64,
+    pub prompt: String,
+    #[serde(skip_serializing)]
+    pub correct_answer: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ExamAnswerOutcome {
+    pub correct_answer: String,
+    pub is_correct: bool,
+    pub elapsed_sec: f64,
+    pub quality: f64,
+    pub newly_finished: bool,
+    pub result: Option<ExamFinished>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExamFinished {
+    pub session_id: u64,
+    pub score: f64,
+    pub passed: bool,
+    pub pass_threshold: f64,
+    pub correct: usize,
+    pub total: usize,
+    pub due_date: Option<NaiveDate>,
+    pub answers: Vec<ExamAnswerDetail>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExamAnswerDetail {
+    pub sequence_no: u32,
+    pub term: String,
+    pub response_text: String,
+    pub correct_answer: String,
+    pub is_correct: bool,
+    pub elapsed_sec: f64,
+    pub quality: f64,
+}
+
+#[derive(Debug, Clone)]
+pub struct ExamAttemptHistory {
+    pub started_at: DateTime<Utc>,
+    pub finished_at: DateTime<Utc>,
+    pub result: ExamFinished,
 }
 
 #[derive(Debug)]

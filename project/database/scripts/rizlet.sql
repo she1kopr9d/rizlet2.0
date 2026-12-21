@@ -328,13 +328,12 @@ CREATE TABLE study_sessions (
   PRIMARY KEY (session_id),
   CHECK (lesson_id IS NULL OR exam_module_id IS NULL),
   CHECK (finished_at IS NULL OR finished_at >= started_at),
-  CHECK ((exam_module_id IS NOT NULL
-      AND finished_at IS NOT NULL
-      AND passed IN (0,1)
-      AND passed IS NOT NULL)
-      OR ((exam_module_id IS NULL
-      OR finished_at IS NULL)
-      AND passed IS NULL)),
+  CONSTRAINT chk_study_sessions_exam_state CHECK (
+      (exam_module_id IS NOT NULL AND lesson_id IS NULL
+          AND ((finished_at IS NULL AND passed IS NULL)
+              OR (finished_at IS NOT NULL AND passed IN (0,1) AND passed IS NOT NULL)))
+      OR (exam_module_id IS NULL AND passed IS NULL)
+  ),
   INDEX ix_user_history (user_id, started_at),
   CONSTRAINT fk_study_sessions_user_id
     FOREIGN KEY (user_id) REFERENCES users (user_id)

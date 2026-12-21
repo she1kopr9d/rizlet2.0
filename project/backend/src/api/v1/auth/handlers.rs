@@ -38,7 +38,9 @@ pub async fn request_password_reset(
 ) -> ApiResult<MessageResponse> {
     auth_service::request_password_reset(&state, &payload.email).await?;
     Ok(ApiResponse::ok(MessageResponse {
-        message: "Если аккаунт с таким email существует, на него отправлена ссылка для сброса пароля.".into(),
+        message:
+            "Если аккаунт с таким email существует, на него отправлена ссылка для сброса пароля."
+                .into(),
     }))
 }
 
@@ -47,7 +49,9 @@ pub async fn reset_password(
     Json(payload): Json<PasswordResetPayload>,
 ) -> ApiResult<MessageResponse> {
     auth_service::reset_password(&state, &payload.token, &payload.password).await?;
-    Ok(ApiResponse::ok(MessageResponse { message: "Пароль успешно изменён. Войдите с новым паролем.".into() }))
+    Ok(ApiResponse::ok(MessageResponse {
+        message: "Пароль успешно изменён. Войдите с новым паролем.".into(),
+    }))
 }
 
 pub async fn verify_email(

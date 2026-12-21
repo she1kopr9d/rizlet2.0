@@ -187,6 +187,16 @@ pub async fn record_lesson_answer(
         .bind(lesson_id)
         .fetch_one(&mut *tx)
         .await?;
+    // Older/imported modules can predate initialization of per-user progress.
+    // Ensure the row exists before updating it and reading the resulting state.
+    sqlx::query(
+        "INSERT IGNORE INTO block_progress(user_id,block_id,current_weight)
+        SELECT ?,block_id,base_weight FROM blocks WHERE block_id=?",
+    )
+    .bind(user_id)
+    .bind(block_id)
+    .execute(&mut *tx)
+    .await?;
     let session: Option<(u64, bool)> = sqlx::query_as(
         "SELECT session_id, legacy_exercises
         FROM study_sessions
@@ -721,6 +731,7 @@ pub async fn module_history(
     Ok(LearningHistory {
         module_id,
         sessions: result,
+        exam_attempts: crate::repositories::exams::history(db, user_id, module_id).await?,
     })
 }
 

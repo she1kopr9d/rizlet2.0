@@ -73,6 +73,43 @@ if [ "$(sql -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_sche
     sql rizlet_db -e 'ALTER TABLE study_sessions ADD COLUMN legacy_exercises BOOLEAN NOT NULL DEFAULT TRUE'
 fi
 sql rizlet_db <<'SQL'
+SET @old_exam_check = (
+    SELECT tc.constraint_name
+    FROM information_schema.table_constraints tc
+    JOIN information_schema.check_constraints cc
+      ON cc.constraint_schema=tc.constraint_schema
+     AND cc.constraint_name=tc.constraint_name
+    WHERE tc.constraint_schema=DATABASE()
+      AND tc.table_name='study_sessions'
+      AND tc.constraint_type='CHECK'
+      AND tc.constraint_name<>'chk_study_sessions_exam_state'
+      AND cc.check_clause LIKE '%exam_module_id IS NOT NULL%'
+    LIMIT 1
+);
+SET @drop_exam_check = IF(@old_exam_check IS NULL, 'SELECT 1',
+    CONCAT('ALTER TABLE study_sessions DROP CHECK `', REPLACE(@old_exam_check, '`', '``'), '`'));
+PREPARE drop_exam_check_stmt FROM @drop_exam_check;
+EXECUTE drop_exam_check_stmt;
+DEALLOCATE PREPARE drop_exam_check_stmt;
+SET @new_exam_check = (
+    SELECT COUNT(*) FROM information_schema.table_constraints
+    WHERE constraint_schema=DATABASE()
+      AND table_name='study_sessions'
+      AND constraint_name='chk_study_sessions_exam_state'
+      AND constraint_type='CHECK'
+);
+SET @add_exam_check = IF(@new_exam_check=1, 'SELECT 1',
+    'ALTER TABLE study_sessions ADD CONSTRAINT chk_study_sessions_exam_state CHECK (
+        (exam_module_id IS NOT NULL AND lesson_id IS NULL
+            AND ((finished_at IS NULL AND passed IS NULL)
+                OR (finished_at IS NOT NULL AND passed IN (0,1) AND passed IS NOT NULL)))
+        OR (exam_module_id IS NULL AND passed IS NULL)
+    )');
+PREPARE add_exam_check_stmt FROM @add_exam_check;
+EXECUTE add_exam_check_stmt;
+DEALLOCATE PREPARE add_exam_check_stmt;
+SQL
+sql rizlet_db <<'SQL'
 INSERT INTO languages(code,name,native_name) VALUES
     ('ar','Арабский','العربية'),
     ('bg','Болгарский','български'),

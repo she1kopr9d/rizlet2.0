@@ -182,6 +182,68 @@ pub async fn module_history(
         .map_err(map_db)
 }
 
+pub async fn exam_state(
+    state: &AppState,
+    user_id: u64,
+    module_id: u64,
+) -> Result<crate::models::learning::ExamState, ServiceError> {
+    crate::repositories::exams::state(&state.db, user_id, module_id)
+        .await
+        .map_err(map_db)
+}
+
+pub async fn start_exam(
+    state: &AppState,
+    user_id: u64,
+    module_id: u64,
+) -> Result<crate::models::learning::ExamAttempt, ServiceError> {
+    crate::repositories::exams::start(&state.db, user_id, module_id)
+        .await
+        .map_err(map_exam_db)
+}
+
+pub async fn answer_exam(
+    state: &AppState,
+    user_id: u64,
+    module_id: u64,
+    position: u32,
+    response_text: String,
+    elapsed_sec: f64,
+) -> Result<crate::models::learning::ExamAnswerOutcome, ServiceError> {
+    if response_text.trim().is_empty() || response_text.chars().count() > 2_000 {
+        return Err(ServiceError::Validation(
+            "Введите ответ длиной от 1 до 2000 символов".into(),
+        ));
+    }
+    if !elapsed_sec.is_finite() || elapsed_sec < 0.0 || elapsed_sec > 86_400.0 {
+        return Err(ServiceError::Validation(
+            "Время ответа должно быть от 0 до 24 часов".into(),
+        ));
+    }
+    crate::repositories::exams::answer(
+        &state.db,
+        user_id,
+        module_id,
+        position,
+        response_text.trim(),
+        elapsed_sec,
+    )
+    .await
+    .map_err(map_exam_db)
+}
+
+fn map_exam_db(error: sqlx::Error) -> ServiceError {
+    match error {
+        sqlx::Error::Protocol(message) if message.contains("already") => {
+            ServiceError::Conflict("Экзамен уже завершён или ответ сохранён")
+        }
+        sqlx::Error::Protocol(message) if message.contains("must") || message.contains("order") => {
+            ServiceError::Conflict("Проверьте готовность модуля и порядок ответа")
+        }
+        other => map_db(other),
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct AnswerEvaluation {
     pub correct_answer: String,
@@ -213,9 +275,13 @@ pub async fn submit_lesson_answer(
             "Введите ответ длиной от 1 до 2000 символов".into(),
         ));
     }
-    let context = learning::answer_context(&state.db, user_id, lesson_id, position)
-        .await
-        .map_err(map_db)?;
+    let context = match learning::answer_context(&state.db, user_id, lesson_id, position).await {
+        Ok(context) => context,
+        Err(error) => {
+            tracing::error!(%error, user_id, lesson_id, position, stage = "load_answer_context", "lesson answer failed");
+            return Err(map_db(error));
+        }
+    };
     let correct_answer = context
         .exercise_type
         .correct_answer(&context.term, &context.translation)
@@ -279,7 +345,10 @@ pub async fn submit_lesson_answer(
         },
     )
     .await
-    .map_err(map_db)?;
+    .map_err(|error| {
+        tracing::error!(%error, user_id, lesson_id, position, stage = "record_answer", "lesson answer failed");
+        map_db(error)
+    })?;
     let Some(progress_state) = progress_state else {
         return Err(ServiceError::Conflict(
             "Ответ уже сохранён. Обновите урок, чтобы продолжить.",
@@ -303,7 +372,7 @@ fn normalize_answer(value: &str) -> String {
         .collect()
 }
 
-fn answers_match(response: &str, correct: &str, allow_small_typo: bool) -> bool {
+pub(crate) fn answers_match(response: &str, correct: &str, allow_small_typo: bool) -> bool {
     if !allow_small_typo {
         return response == correct;
     }

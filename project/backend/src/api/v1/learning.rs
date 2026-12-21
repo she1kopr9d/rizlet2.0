@@ -25,16 +25,67 @@ struct PreviewQuery {
     deck_id: u64,
 }
 
+#[derive(Deserialize)]
+struct ExamAnswerInput {
+    response_text: String,
+    elapsed_sec: f64,
+}
+
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/modules/preview", get(preview))
         .route("/modules", get(list_modules).post(start))
         .route("/modules/{module_id}", get(module))
         .route("/modules/{module_id}/history", get(history))
+        .route("/modules/{module_id}/exam", get(exam_state))
+        .route("/modules/{module_id}/exam/start", post(start_exam))
+        .route(
+            "/modules/{module_id}/exam/tasks/{position}/answer",
+            post(answer_exam),
+        )
         .route("/lessons/{lesson_id}", get(lesson))
         .route("/lessons/{lesson_id}/preview", get(lesson_preview))
         .route("/lessons/{lesson_id}/complete", post(complete_lesson))
         .route("/lessons/{lesson_id}/tasks/{position}/answer", post(answer))
+}
+
+async fn exam_state(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(module_id): Path<u64>,
+) -> ApiResult<crate::models::learning::ExamState> {
+    Ok(ApiResponse::ok(
+        study::exam_state(&state, user.id, module_id).await?,
+    ))
+}
+
+async fn start_exam(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(module_id): Path<u64>,
+) -> ApiResult<crate::models::learning::ExamAttempt> {
+    Ok(ApiResponse::ok(
+        study::start_exam(&state, user.id, module_id).await?,
+    ))
+}
+
+async fn answer_exam(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((module_id, position)): Path<(u64, u32)>,
+    Json(input): Json<ExamAnswerInput>,
+) -> ApiResult<crate::models::learning::ExamAnswerOutcome> {
+    Ok(ApiResponse::ok(
+        study::answer_exam(
+            &state,
+            user.id,
+            module_id,
+            position,
+            input.response_text,
+            input.elapsed_sec,
+        )
+        .await?,
+    ))
 }
 
 async fn list_modules(
