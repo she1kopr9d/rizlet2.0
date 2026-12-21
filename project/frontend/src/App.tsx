@@ -27,6 +27,7 @@ import RolesPage from './features/rbac/pages/RolesPage'
 import RoleDetailPage from './features/rbac/pages/RoleDetailPage'
 import AdminLayout from './features/admin/AdminLayout'
 import BuildInfoPage from './features/admin/BuildInfoPage'
+import AnalyticsPage, { AnalyticsUserPage } from './features/admin/AnalyticsPage'
 import TestToolsPage from './features/admin/TestToolsPage'
 import UsersPage from './features/admin/UsersPage'
 import UserDetailPage from './features/admin/UserDetailPage'
@@ -80,6 +81,8 @@ export default function App() {
                     <Route path="/admin" element={<AdminLayout />}>
                         <Route path="users" element={<UsersPage />} />
                         <Route path="build-info" element={<BuildInfoPage />} />
+                        <Route path="analytics" element={<AnalyticsPage />} />
+                        <Route path="analytics/users/:id" element={<AnalyticsUserPage />} />
                         <Route path="testing" element={<TestToolsPage />} />
                         <Route path="users/:id" element={<UserDetailPage />} />
                         <Route path="roles" element={<RolesPage />} />

@@ -1,3 +1,4 @@
+pub mod analytics;
 pub mod catalog;
 pub mod exams;
 pub mod learning;

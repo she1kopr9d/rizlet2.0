@@ -328,11 +328,7 @@ pub async fn delete_card(
         .map_err(map_db_error)
 }
 
-pub async fn delete_deck(
-    state: &AppState,
-    user_id: u64,
-    deck_id: u64,
-) -> Result<(), ServiceError> {
+pub async fn delete_deck(state: &AppState, user_id: u64, deck_id: u64) -> Result<(), ServiceError> {
     user_decks::delete_owned_deck(&state.db, user_id, deck_id)
         .await
         .map_err(map_db_error)

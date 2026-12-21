@@ -1,4 +1,5 @@
 mod administration;
+mod analytics;
 mod build_info;
 pub mod dto;
 pub mod handlers;
@@ -15,6 +16,9 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .merge(administration::routes())
         .route("/build-info", get(build_info::get))
+        .route("/analytics/overview", get(analytics::overview))
+        .route("/analytics/users", get(analytics::users))
+        .route("/analytics/users/{id}", get(analytics::user))
         .route("/test-user", get(test_user::status))
         .route("/test-user/reset", post(test_user::reset))
         .route("/test-user/2fa-code", post(test_user::issue_code))

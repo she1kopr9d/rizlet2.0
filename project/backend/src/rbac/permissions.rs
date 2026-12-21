@@ -41,6 +41,16 @@ pub const CONTENT_MANAGE: PermissionDef = PermissionDef {
     verbose_name: "Управление учебными материалами",
 };
 
+pub const ANALYTICS_VIEW: PermissionDef = PermissionDef {
+    code: "analytics.view",
+    verbose_name: "Просмотр аналитики обучения",
+};
+
+pub struct AnalyticsView;
+impl Permission for AnalyticsView {
+    const CODE: &'static str = ANALYTICS_VIEW.code;
+}
+
 pub struct ContentManage;
 impl Permission for ContentManage {
     const CODE: &'static str = CONTENT_MANAGE.code;
@@ -52,6 +62,7 @@ pub const ALL: &[PermissionDef] = &[
     ADMIN_PANEL,
     ROLES_MANAGE,
     CONTENT_MANAGE,
+    ANALYTICS_VIEW,
 ];
 
 pub trait Permission {
@@ -91,6 +102,7 @@ pub fn validate_registry() -> Result<(), String> {
         <AdminPanel as Permission>::CODE,
         <ContentManage as Permission>::CODE,
         <RolesManage as Permission>::CODE,
+        <AnalyticsView as Permission>::CODE,
     ]
     .into_iter()
     .collect();

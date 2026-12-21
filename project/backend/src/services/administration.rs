@@ -67,7 +67,9 @@ pub async fn create_deck(db: &MySqlPool, mut input: DeckInput) -> Result<u64, Se
     catalog::create_deck(db, input).await.map_err(translate)
 }
 pub async fn delete_deck(db: &MySqlPool, id: u64) -> Result<(), ServiceError> {
-    user_decks::delete_deck_as_admin(db, id).await.map_err(translate)
+    user_decks::delete_deck_as_admin(db, id)
+        .await
+        .map_err(translate)
 }
 pub async fn append_card(
     db: &MySqlPool,
