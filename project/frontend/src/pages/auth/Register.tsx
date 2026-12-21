@@ -18,7 +18,8 @@ export default function RegisterPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
-  const [agree, setAgree] = useState(false)
+  const [agreeTerms, setAgreeTerms] = useState(false)
+  const [consent, setConsent] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
 
   const [loading, setLoading] = useState(false)
@@ -28,7 +29,8 @@ export default function RegisterPage() {
     email: false,
     password: false,
     confirm: false,
-    agree: false,
+    terms: false,
+    consent: false,
   })
 
   const nameError = !touched.name
@@ -63,19 +65,20 @@ export default function RegisterPage() {
         ? 'Пароли не совпадают'
         : undefined
 
-  const agreeError = touched.agree && !agree ? 'Нужно принять условия' : undefined
+  const termsError = touched.terms && !agreeTerms ? 'Нужно принять пользовательское соглашение' : undefined
+  const consentError = touched.consent && !consent ? 'Нужно дать согласие на обработку персональных данных' : undefined
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    setTouched({ name: true, email: true, password: true, confirm: true, agree: true })
+    setTouched({ name: true, email: true, password: true, confirm: true, terms: true, consent: true })
     setError(null)
 
-    if (!name.trim() || !email || !password || !confirm || !agree) return
+    if (!name.trim() || !email || !password || !confirm || !agreeTerms || !consent) return
     if (!EMAIL_RE.test(email) || password.length < 8 || password !== confirm) return
 
     setLoading(true)
     try {
-      await register_request(name.trim(), email, password)
+      await register_request(name.trim(), email, password, consent)
       navigate(`/check-email?email=${encodeURIComponent(email)}`, { replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось создать аккаунт')
@@ -175,29 +178,41 @@ export default function RegisterPage() {
 
           <div className={s.terms}>
             <Checkbox
-              checked={agree}
+              checked={agreeTerms}
               onChange={(v) => {
-                setAgree(v)
-                setTouched((t) => ({ ...t, agree: true }))
+                setAgreeTerms(v)
+                setTouched((t) => ({ ...t, terms: true }))
               }}
               label={
                 <>
                   Я принимаю{' '}
                   <Link to="/terms" className={s.inlineLink}>
-                    условия использования
+                    пользовательское соглашение
+                  </Link>
+                </>
+              }
+            />
+            {termsError && <p className={s.termsError} role="alert">{termsError}</p>}
+            <Checkbox
+              checked={consent}
+              onChange={(v) => {
+                setConsent(v)
+                setTouched((t) => ({ ...t, consent: true }))
+              }}
+              label={
+                <>
+                  Я отдельно даю{' '}
+                  <Link to="/consent" className={s.inlineLink}>
+                    согласие на обработку персональных данных
                   </Link>{' '}
-                  и{' '}
+                  и ознакомлен с{' '}
                   <Link to="/privacy" className={s.inlineLink}>
                     политику конфиденциальности
                   </Link>
                 </>
               }
             />
-            {agreeError && (
-              <p className={s.termsError} role="alert">
-                {agreeError}
-              </p>
-            )}
+            {consentError && <p className={s.termsError} role="alert">{consentError}</p>}
           </div>
 
           <Button type="submit" variant="primary" block loading={loading}>

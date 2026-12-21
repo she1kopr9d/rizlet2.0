@@ -81,12 +81,12 @@ pub async fn deck(db: &MySqlPool, id: u64, page: Pagination) -> sqlx::Result<Opt
     }))
 }
 
-pub async fn create_deck(db: &MySqlPool, actor: u64, input: DeckInput) -> sqlx::Result<u64> {
+pub async fn create_deck(db: &MySqlPool, input: DeckInput) -> sqlx::Result<u64> {
     Ok(sqlx::query(
         "INSERT INTO decks(creator_id,owner_id,source_code,target_code,title,is_public) VALUES (?,?,?,?,?,?)",
     )
-        .bind(actor)
-        .bind(input.owner_id)
+        .bind(input.creator_id)
+        .bind(input.creator_id)
         .bind(input.source_code)
         .bind(input.target_code)
         .bind(input.title)

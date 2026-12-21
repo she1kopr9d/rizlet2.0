@@ -22,7 +22,7 @@ fi
 if [ "$count" = 0 ]; then
     # The MySQL image already created the empty schema.
     sed 's/^CREATE DATABASE rizlet_db$/ALTER DATABASE rizlet_db/' rizlet.sql | sql
-    count=25
+    count=26
 fi
 if [ "$count" = 24 ]; then
     sql rizlet_db <<'SQL'
@@ -36,7 +36,20 @@ CREATE TABLE lesson_completions (
 ) ENGINE=InnoDB;
 SQL
 fi
-[ "$(sql -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='rizlet_db'")" = 25 ] &&
+sql rizlet_db <<'SQL'
+CREATE TABLE IF NOT EXISTS personal_data_consents (
+  consent_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id BIGINT UNSIGNED NOT NULL,
+  policy_version VARCHAR(32) NOT NULL,
+  accepted_at DATETIME(3) NOT NULL,
+  PRIMARY KEY (consent_id),
+  INDEX ix_personal_data_consents_user (user_id, accepted_at),
+  CONSTRAINT fk_personal_data_consents_user
+    FOREIGN KEY (user_id) REFERENCES users (user_id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB;
+SQL
+[ "$(sql -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='rizlet_db'")" = 26 ] &&
 [ "$(sql -e "SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema='rizlet_db'")" = 5 ] ||
     { echo 'Incomplete or unknown Rizlet schema. Check the database before continuing.' >&2; exit 1; }
 if [ "$(sql -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='rizlet_legacy' AND table_name='migration'")" = 1 ] &&
@@ -55,6 +68,10 @@ PREPARE time_factor_stmt FROM @time_factor_sql;
 EXECUTE time_factor_stmt;
 DEALLOCATE PREPARE time_factor_stmt;
 SQL
+# Older backends omit the column. New lesson sessions set it explicitly.
+if [ "$(sql -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='rizlet_db' AND table_name='study_sessions' AND column_name='legacy_exercises'")" = 0 ]; then
+    sql rizlet_db -e 'ALTER TABLE study_sessions ADD COLUMN legacy_exercises BOOLEAN NOT NULL DEFAULT TRUE'
+fi
 sql rizlet_db <<'SQL'
 INSERT INTO languages(code,name,native_name) VALUES
     ('ar','Арабский','العربية'),
@@ -118,6 +135,7 @@ INSERT INTO languages(code,name,native_name) VALUES
 AS incoming
 ON DUPLICATE KEY UPDATE name=incoming.name,native_name=incoming.native_name;
 SQL
+sql rizlet_db < repair_italian_fruit_deck.sql
 sql rizlet_db <<'SQL'
 INSERT INTO roles(name) SELECT 'Пользователь'
 WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name='Пользователь');

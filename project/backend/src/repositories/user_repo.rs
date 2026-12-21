@@ -213,6 +213,43 @@ pub async fn update_email(
     Ok(user)
 }
 
+pub async fn update_password(
+    pool: &MySqlPool,
+    user_id: u64,
+    password_hash: &str,
+) -> sqlx::Result<()> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("UPDATE users SET password_hash=? WHERE user_id=?")
+        .bind(password_hash)
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "UPDATE refresh_tokens SET revoked_at=NOW(3) WHERE user_id=? AND revoked_at IS NULL",
+    )
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await
+}
+
+pub async fn record_registration_consent(
+    pool: &MySqlPool,
+    user_id: u64,
+    policy_version: &str,
+    accepted_at: chrono::DateTime<Utc>,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "INSERT INTO personal_data_consents(user_id, policy_version, accepted_at) VALUES (?, ?, ?)",
+    )
+    .bind(user_id)
+    .bind(policy_version)
+    .bind(accepted_at)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 pub async fn delete(pool: &MySqlPool, id: u64) -> sqlx::Result<bool> {
     let mut tx = pool.begin().await?;
     replace_avatar(&mut tx, id, None).await?;

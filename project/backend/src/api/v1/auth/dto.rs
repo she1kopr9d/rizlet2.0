@@ -5,6 +5,18 @@ pub struct RegisterPayload {
     pub username: String,
     pub email: String,
     pub password: String,
+    pub consent: bool,
+}
+
+#[derive(Deserialize)]
+pub struct PasswordResetRequestPayload {
+    pub email: String,
+}
+
+#[derive(Deserialize)]
+pub struct PasswordResetPayload {
+    pub token: String,
+    pub password: String,
 }
 
 #[derive(Deserialize)]

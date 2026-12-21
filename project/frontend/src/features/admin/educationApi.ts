@@ -2,7 +2,7 @@ import { get_auth_client } from '../../services/_token_service'
 
 export type Language = { code: string; name: string; native_name: string }
 export type Tag = { slug: string; name: string }
-export type Deck = { deck_id: number; owner_id: number; title: string; source_code: string; target_code: string; is_public: boolean }
+export type Deck = { deck_id: number; creator_id: number; owner_id: number; title: string; source_code: string; target_code: string; is_public: boolean }
 export type DeckDetails = { deck: Deck; tags: Tag[]; subscriber_count: number; cards: { card_id: number; position: number; term: string | null; translation: string | null }[] }
 export type Stats = { exam_streak: number; max_exam_streak: number; day_streak: number; max_day_streak: number; skips_left: number; last_activity_date: string | null }
 export type Settings = { avg_time_sec: string; time_factor: string; iterations: number; pass_threshold: string }

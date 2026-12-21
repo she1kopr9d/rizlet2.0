@@ -13,11 +13,13 @@ export async function register_request(
     username: string,
     email: string,
     password: string,
+    consent: boolean,
 ){
     await register_api({
         "username": username,
         "email": email,
         "password": password,
+        "consent": consent,
     });
 }
 

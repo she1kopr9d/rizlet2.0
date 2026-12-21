@@ -4,6 +4,7 @@ export interface RegisterRequest{
     username: string;
     email: string;
     password: string;
+    consent: boolean;
 }
 
 export interface RegisterResponse{

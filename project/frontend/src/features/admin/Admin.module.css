@@ -59,3 +59,8 @@
 .referenceCard .fields { grid-template-columns: minmax(0, 1fr); }
 .referenceCard .editor h3 { font-size: 16px; }
 @media (max-width: 680px) { .referenceGrid { grid-template-columns: minmax(0, 1fr); } .languageList { grid-template-columns: minmax(0, 1fr); } }
+
+.buildInfo { display: grid; gap: 16px; margin: 0; }
+.buildInfo > div { display: grid; gap: 4px; }
+.buildInfo dt { color: var(--ink-2); font-size: 14px; }
+.buildInfo dd { margin: 0; overflow-wrap: anywhere; }

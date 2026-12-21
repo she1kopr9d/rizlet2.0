@@ -99,12 +99,12 @@ async fn deck(
 async fn create_deck(
     State(state): State<AppState>,
     _: Requires<AdminPanel>,
-    actor: Requires<ContentManage>,
+    _: Requires<ContentManage>,
     Json(input): Json<DeckInput>,
 ) -> Result<(StatusCode, ApiResponse<u64>), ApiError> {
     Ok((
         StatusCode::CREATED,
-        ApiResponse::ok(service::create_deck(&state.db, actor.user_id, input).await?),
+        ApiResponse::ok(service::create_deck(&state.db, input).await?),
     ))
 }
 

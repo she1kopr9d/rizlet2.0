@@ -23,7 +23,7 @@ use configs::database::DatabaseConfig;
 use configs::email::EmailConfig;
 use configs::jwt::JwtConfig;
 use sqlx::mysql::MySqlPoolOptions;
-use state::AppState;
+use state::{AppState, BuildInfo};
 use tracing::info;
 use tracing_subscriber::{EnvFilter, fmt};
 
@@ -41,8 +41,11 @@ fn init_config() -> Result<AppConfig, Box<dyn std::error::Error + Send + Sync>> 
     })
 }
 
-async fn init() -> Result<AppState, Box<dyn std::error::Error + Send + Sync>> {
+async fn init(
+    started_at: chrono::DateTime<chrono::Utc>,
+) -> Result<AppState, Box<dyn std::error::Error + Send + Sync>> {
     let config = init_config()?;
+    let build_info = BuildInfo::from_environment(started_at);
     info!("<DI:config> started");
 
     let db = MySqlPoolOptions::new()
@@ -81,6 +84,7 @@ async fn init() -> Result<AppState, Box<dyn std::error::Error + Send + Sync>> {
         db,
         mailer,
         cache,
+        build_info,
     })
 }
 
@@ -108,13 +112,14 @@ fn build_cors() -> CorsLayer {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let started_at = chrono::Utc::now();
     fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
         .init();
 
-    let state = init().await?;
+    let state = init(started_at).await?;
 
     let app = Router::new()
         .nest("/api/v1", api::v1::router())

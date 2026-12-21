@@ -1,6 +1,6 @@
 use crate::models::learning::{
-    LearnerLesson, LearnerLessonSummary, LearnerModule, LearnerModuleLesson, LearnerTask,
-    LearningHistory, LearningHistoryAnswer, LearningHistorySession, LessonAnswer,
+    ExerciseType, LearnerLesson, LearnerLessonSummary, LearnerModule, LearnerModuleLesson,
+    LearnerTask, LearningHistory, LearningHistoryAnswer, LearningHistorySession, LessonAnswer,
     LessonAnswerHistory, LessonPreview, LessonPreviewWord, LessonResult, NewModule,
 };
 use rust_decimal::{Decimal, prelude::ToPrimitive};
@@ -9,7 +9,8 @@ use sqlx::{MySql, Transaction};
 #[derive(Debug, Clone)]
 pub struct AnswerContext {
     pub block_id: u64,
-    pub exercise_type: &'static str,
+    pub exercise_type: ExerciseType,
+    pub legacy_exercises: bool,
     pub term: String,
     pub translation: String,
     pub avg_time_sec: f64,
@@ -32,9 +33,24 @@ pub async fn answer_context(
         avg_time_sec,
         time_factor,
         iterations,
-    ): (u64, String, String, String, String, Decimal, Decimal, u8) = sqlx::query_as(
+        legacy_exercises,
+    ): (
+        u64,
+        String,
+        String,
+        String,
+        String,
+        Decimal,
+        Decimal,
+        u8,
+        bool,
+    ) = sqlx::query_as(
         "SELECT target_block.block_id, source_asset.body, target_asset.body,
-            d.source_code, d.target_code, m.avg_time_sec, m.time_factor, m.iterations
+            d.source_code, d.target_code, m.avg_time_sec, m.time_factor, m.iterations,
+            EXISTS(
+                SELECT 1 FROM study_sessions s
+                WHERE s.lesson_id=l.lesson_id AND s.user_id=m.user_id AND s.legacy_exercises
+            )
         FROM lesson_tasks lt
         JOIN lessons l USING(lesson_id)
         JOIN modules m USING(module_id)
@@ -77,7 +93,13 @@ pub async fn answer_context(
         .ok_or_else(|| sqlx::Error::Decode(std::io::Error::other("Invalid time_factor").into()))?;
     Ok(AnswerContext {
         block_id,
-        exercise_type: exercise_type(position, &source_code, &target_code),
+        exercise_type: ExerciseType::for_position(
+            position,
+            &source_code,
+            &target_code,
+            legacy_exercises,
+        ),
+        legacy_exercises,
         term,
         translation,
         avg_time_sec,
@@ -100,6 +122,7 @@ pub async fn record_lesson_answer(
         is_correct,
         quality,
         weight_used,
+        legacy_exercises,
     } = answer;
     let mut tx = db.begin().await?;
     // Serialize creation of the first session and completion of the lesson.
@@ -107,8 +130,8 @@ pub async fn record_lesson_answer(
         .bind(lesson_id)
         .fetch_one(&mut *tx)
         .await?;
-    let session_id: Option<u64> = sqlx::query_scalar(
-        "SELECT session_id
+    let session: Option<(u64, bool)> = sqlx::query_as(
+        "SELECT session_id, legacy_exercises
         FROM study_sessions
         WHERE user_id=?
             AND lesson_id=?
@@ -121,15 +144,22 @@ pub async fn record_lesson_answer(
     .bind(lesson_id)
     .fetch_optional(&mut *tx)
     .await?;
-    let session_id = if let Some(id) = session_id {
+    let session_id = if let Some((id, session_legacy_exercises)) = session {
+        if session_legacy_exercises != legacy_exercises {
+            tx.rollback().await?;
+            return Ok(false);
+        }
         id
     } else {
-        sqlx::query("INSERT INTO study_sessions(user_id,lesson_id) VALUES (?,?)")
-            .bind(user_id)
-            .bind(lesson_id)
-            .execute(&mut *tx)
-            .await?
-            .last_insert_id()
+        sqlx::query(
+            "INSERT INTO study_sessions(user_id, lesson_id, legacy_exercises) VALUES (?, ?, ?)",
+        )
+        .bind(user_id)
+        .bind(lesson_id)
+        .bind(legacy_exercises)
+        .execute(&mut *tx)
+        .await?
+        .last_insert_id()
     };
     let existing: Option<(u64, Option<String>)> = sqlx::query_as(
         "SELECT block_id,response_text FROM answers WHERE session_id=? AND sequence_no=? FOR UPDATE",
@@ -158,24 +188,6 @@ pub async fn record_lesson_answer(
             .await?;
     tx.commit().await?;
     Ok(true)
-}
-
-fn exercise_type(position: u32, source_code: &str, target_code: &str) -> &'static str {
-    let english_is_source = source_code.to_ascii_lowercase().starts_with("en");
-    let target_to_source_first = english_is_source;
-    match position.saturating_sub(1) % 5 {
-        0 if target_to_source_first => "write_target_to_source",
-        0 => "write_source_to_target",
-        1 if target_to_source_first => "write_source_to_target",
-        1 => "write_target_to_source",
-        2 if target_to_source_first => "choice_target_to_source",
-        2 => "choice_source_to_target",
-        3 if target_to_source_first => "choice_source_to_target",
-        3 => "choice_target_to_source",
-        4 if !target_code.to_ascii_lowercase().starts_with("ru") => "listen_target",
-        4 => "write_source_to_target",
-        _ => unreachable!(),
-    }
 }
 
 pub async fn learner_module(
@@ -295,21 +307,26 @@ pub async fn learner_lesson(
     user_id: u64,
     lesson_id: u64,
 ) -> sqlx::Result<LearnerLesson> {
-    let (module_id, module_title, source_code, target_code, position, lesson_count, completed): (
-        u64,
-        String,
-        String,
-        String,
-        u32,
-        i64,
-        bool,
-    ) = sqlx::query_as(
+    let (
+        module_id,
+        module_title,
+        source_code,
+        target_code,
+        position,
+        lesson_count,
+        completed,
+        legacy_exercises,
+    ): (u64, String, String, String, u32, i64, bool, bool) = sqlx::query_as(
         "SELECT m.module_id, m.title, d.source_code, d.target_code, l.position, (SELECT COUNT(*)
             FROM lessons all_l
             WHERE all_l.module_id=m.module_id), EXISTS(SELECT 1
             FROM lesson_completions c
             WHERE c.user_id=m.user_id
-                AND c.lesson_id=l.lesson_id)
+                AND c.lesson_id=l.lesson_id),
+            EXISTS(
+                SELECT 1 FROM study_sessions s
+                WHERE s.lesson_id=l.lesson_id AND s.user_id=m.user_id AND s.legacy_exercises
+            )
         FROM lessons l
         JOIN modules m USING(module_id)
         JOIN module_decks md USING(module_id)
@@ -333,7 +350,7 @@ pub async fn learner_lesson(
     .bind(user_id)
     .fetch_one(db)
     .await?;
-    let rows: Vec<(u32,u64,String,String,String,String)> = sqlx::query_as(
+    let rows: Vec<(u32, u64, String, String, String, String)> = sqlx::query_as(
         "SELECT lt.position, lt.block_id, source_asset.body, target_asset.body, d.source_code, d.target_code
         FROM lesson_tasks lt
         JOIN blocks answer_block ON answer_block.block_id=lt.block_id
@@ -350,9 +367,9 @@ pub async fn learner_lesson(
             AND target_asset.kind='TEXT'
         ORDER BY lt.position",
     )
-        .bind(lesson_id)
-        .fetch_all(db)
-        .await?;
+    .bind(lesson_id)
+    .fetch_all(db)
+    .await?;
     let (source_pool, target_pool): (Vec<String>, Vec<String>) = {
         let deck_id: u64 = sqlx::query_scalar(
             "SELECT md.deck_id FROM lessons l JOIN module_decks md USING(module_id) WHERE l.lesson_id=?",
@@ -384,29 +401,31 @@ pub async fn learner_lesson(
         )
     };
     let mut tasks = Vec::with_capacity(rows.len());
-    for (position, block_id, term, translation, source_code, target_code) in rows {
-        let exercise_type = exercise_type(position, &source_code, &target_code);
+    for (position, block_id, term, translation, term_code, translation_code) in rows {
+        let exercise_type =
+            ExerciseType::for_position(position, &term_code, &translation_code, legacy_exercises);
         let (prompt, options, audio_text) = match exercise_type {
-            "write_source_to_target" => (term.clone(), Vec::new(), None),
-            "write_target_to_source" => (translation.clone(), Vec::new(), None),
-            "choice_source_to_target" => (
+            ExerciseType::WriteTranslation => (term.clone(), Vec::new(), None),
+            ExerciseType::WriteTerm => (translation.clone(), Vec::new(), None),
+            ExerciseType::ChooseTranslation => (
                 term.clone(),
                 choices_for(&target_pool, &translation, block_id),
                 None,
             ),
-            "choice_target_to_source" => (
+            ExerciseType::ChooseTerm => (
                 translation.clone(),
                 choices_for(&source_pool, &term, block_id),
                 None,
             ),
-            "listen_target" => (String::new(), Vec::new(), Some(translation.clone())),
-            _ => unreachable!(),
+            ExerciseType::ListenTranslation => {
+                (String::new(), Vec::new(), Some(translation.clone()))
+            }
+            ExerciseType::ListenTerm => (String::new(), Vec::new(), Some(term)),
         };
         tasks.push(LearnerTask {
             position,
             block_id,
-            term,
-            exercise_type: exercise_type.into(),
+            exercise_type: exercise_type.as_str().into(),
             prompt,
             audio_text,
             choices: options,
@@ -520,8 +539,9 @@ pub async fn module_history(
         u32,
         chrono::NaiveDateTime,
         Option<chrono::NaiveDateTime>,
+        bool,
     )> = sqlx::query_as(
-        "SELECT s.session_id, l.lesson_id, l.position, s.started_at, s.finished_at
+        "SELECT s.session_id, l.lesson_id, l.position, s.started_at, s.finished_at, s.legacy_exercises
         FROM study_sessions s
         JOIN lessons l USING(lesson_id)
         WHERE s.user_id=?
@@ -533,7 +553,9 @@ pub async fn module_history(
     .fetch_all(db)
     .await?;
     let mut result = Vec::with_capacity(sessions.len());
-    for (session_id, lesson_id, lesson_position, started_at, finished_at) in sessions {
+    for (session_id, lesson_id, lesson_position, started_at, finished_at, legacy_exercises) in
+        sessions
+    {
         let rows = sqlx::query_as::<_, LessonAnswerHistory>(
             "SELECT a.sequence_no, a.response_text, source_asset.body AS term,
                 target_asset.body AS translation, d.source_code, d.target_code,
@@ -570,12 +592,13 @@ pub async fn module_history(
                      quality,
                      weight_used,
                  }| {
-                    let mode = exercise_type(sequence_no, &source_code, &target_code);
-                    let expected = if mode.contains("target_to_source") {
-                        term.clone()
-                    } else {
-                        translation
-                    };
+                    let mode = ExerciseType::for_position(
+                        sequence_no,
+                        &source_code,
+                        &target_code,
+                        legacy_exercises,
+                    );
+                    let expected = mode.correct_answer(&term, &translation).to_owned();
                     LearningHistoryAnswer {
                         sequence_no,
                         response_text,

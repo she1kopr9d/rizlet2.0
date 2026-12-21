@@ -1,4 +1,5 @@
 mod administration;
+mod build_info;
 pub mod dto;
 pub mod handlers;
 mod users;
@@ -12,6 +13,7 @@ use axum::{
 pub fn routes() -> Router<AppState> {
     Router::new()
         .merge(administration::routes())
+        .route("/build-info", get(build_info::get))
         .route("/users", get(users::list))
         .route(
             "/users/{id}",

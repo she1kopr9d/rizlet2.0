@@ -281,9 +281,11 @@ async fn mysql_admin_users() {
         db: pool.clone(),
         mailer,
         cache: Arc::new(InMemoryCache::new()),
+        build_info: crate::state::BuildInfo::from_environment(chrono::Utc::now()),
     };
     check_registration(&state).await;
     check_profile(&state, &secret).await;
+    let started_at = state.build_info.started_at;
     let app = crate::api::v1::router().with_state(state);
     let send = |actor, method: &'static str, path: &'static str, payload: serde_json::Value| {
         let app = app.clone();
@@ -312,8 +314,20 @@ async fn mysql_admin_users() {
             .0,
         403
     );
+    let (status, build) = send(1, "GET", "/admin/build-info", Value::Null).await;
+    assert_eq!(status, 200);
+    assert_eq!(build["data"]["started_at"], json!(started_at));
+    assert_eq!(
+        send(2, "GET", "/admin/build-info", Value::Null).await.0,
+        200
+    );
+    assert_eq!(
+        send(3, "GET", "/admin/build-info", Value::Null).await.0,
+        403
+    );
+
     for sql in [
-        "INSERT INTO languages(code,name,native_name) VALUES ('en','English','English'),('ru','Russian','Русский')",
+        "INSERT INTO languages(code,name,native_name) VALUES ('it','Italian','Italiano'),('ru','Russian','Русский')",
     ] {
         sqlx::query(sql).execute(&pool).await.unwrap();
     }
@@ -328,7 +342,7 @@ async fn mysql_admin_users() {
         .0,
         204
     );
-    let (status, deck) = send(1, "POST", "/admin/decks", json!({"owner_id":1,"title":"Test","source_code":"en","target_code":"ru","is_public":false})).await;
+    let (status, deck) = send(1, "POST", "/admin/decks", json!({"owner_id":1,"title":"Test","source_code":"it","target_code":"ru","is_public":false})).await;
     assert_eq!(status, 201);
     assert_eq!(deck["data"], 1);
     assert_eq!(
@@ -336,7 +350,7 @@ async fn mysql_admin_users() {
             1,
             "POST",
             "/admin/decks/1/cards",
-            json!({"term":"word","translation":"слово"})
+            json!({"term":"mela","translation":"яблоко"})
         )
         .await
         .0,
@@ -356,14 +370,14 @@ async fn mysql_admin_users() {
     );
     let (status, details) = send(1, "GET", "/admin/decks/1", Value::Null).await;
     assert_eq!(status, 200);
-    assert_eq!(details["data"]["cards"][0]["translation"], "слово");
+    assert_eq!(details["data"]["cards"][0]["translation"], "яблоко");
     assert_eq!(details["data"]["tags"][0]["slug"], "basics");
     assert_eq!(
         send(
             1,
             "PUT",
             "/decks/1",
-            json!({"title":"Edited","source_code":"en","target_code":"ru","is_public":true})
+            json!({"title":"Edited","source_code":"it","target_code":"ru","is_public":true})
         )
         .await
         .0,
@@ -377,7 +391,7 @@ async fn mysql_admin_users() {
             2,
             "PUT",
             "/decks/1",
-            json!({"title":"Not mine","source_code":"en","target_code":"ru","is_public":true})
+            json!({"title":"Not mine","source_code":"it","target_code":"ru","is_public":true})
         )
         .await
         .0,
@@ -407,7 +421,7 @@ async fn mysql_admin_users() {
         "INSERT INTO lessons(lesson_id,module_id,position) VALUES (1,1,1),(2,1,2),(3,1,3)",
         "INSERT INTO lesson_tasks(lesson_id,position,block_id) VALUES (1,1,2),(2,1,2),(3,1,2)",
         "INSERT INTO study_sessions(session_id,user_id,lesson_id) VALUES (1,2,1)",
-        "INSERT INTO answers(session_id,sequence_no,block_id,response_text,elapsed_sec,is_correct,quality,weight_used) VALUES (1,1,2,'слово',4,1,5,1)",
+        "INSERT INTO answers(session_id,sequence_no,block_id,response_text,elapsed_sec,is_correct,quality,weight_used) VALUES (1,1,2,'яблоко',4,1,5,1)",
         "INSERT INTO block_progress(user_id,block_id,state,current_weight) VALUES (2,2,'LEARNING',1)",
     ] {
         sqlx::query(sql).execute(&pool).await.unwrap();
@@ -439,24 +453,40 @@ async fn mysql_admin_users() {
     );
     let (status, lesson) = send(2, "GET", "/learning/lessons/1", Value::Null).await;
     assert_eq!(status, 200);
-    assert_eq!(lesson["data"]["tasks"][0]["term"], "word");
-    assert!(lesson["data"]["tasks"][0].get("translation").is_none());
-    let (status, answer) = send(2, "GET", "/learning/lessons/1/tasks/1/answer", Value::Null).await;
-    assert_eq!(status, 200);
-    assert_eq!(answer["data"]["translation"], "слово");
+    let task = &lesson["data"]["tasks"][0];
+    assert_eq!(task["exercise_type"], "write_source_to_target");
+    assert_eq!(task["prompt"], "mela");
+    assert!(task.get("term").is_none());
     assert_eq!(
         send(1, "GET", "/learning/lessons/1", Value::Null).await.0,
         404
     );
+    let response = json!({"response_text":"mela","elapsed_sec":4.0});
     assert_eq!(
-        send(1, "GET", "/learning/lessons/1/tasks/1/answer", Value::Null)
-            .await
-            .0,
+        send(
+            1,
+            "POST",
+            "/learning/lessons/2/tasks/1/answer",
+            response.clone()
+        )
+        .await
+        .0,
         404
     );
-    assert_eq!(
-        send(2, "GET", "/learning/lessons/2", Value::Null).await.0,
-        200
+    let (status, lesson) = send(2, "GET", "/learning/lessons/2", Value::Null).await;
+    assert_eq!(status, 200);
+    assert_eq!(lesson["data"]["tasks"][0]["prompt"], "яблоко");
+    let (status, answer) = send(2, "POST", "/learning/lessons/2/tasks/1/answer", response).await;
+    assert_eq!(status, 200);
+    assert_eq!(answer["data"]["correct_answer"], "mela");
+    assert_eq!(answer["data"]["is_correct"], true);
+    assert!(
+        !sqlx::query_scalar::<_, bool>(
+            "SELECT legacy_exercises FROM study_sessions WHERE lesson_id=2"
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
     );
     assert_eq!(
         send(2, "POST", "/learning/lessons/3/complete", Value::Null)
@@ -474,9 +504,20 @@ async fn mysql_admin_users() {
         send(2, "GET", "/learning/lessons/3", Value::Null).await.0,
         200
     );
+    let (status, history) = send(2, "GET", "/learning/modules/1/history", Value::Null).await;
+    assert_eq!(status, 200);
+    let sessions = history["data"]["sessions"].as_array().unwrap();
+    let expected_answer = |position| {
+        &sessions
+            .iter()
+            .find(|session| session["lesson_position"] == position)
+            .unwrap()["answers"][0]["correct_answer"]
+    };
+    assert_eq!(expected_answer(1), "яблоко");
+    assert_eq!(expected_answer(2), "mela");
     let (status, answers) = send(1, "GET", "/admin/learning/sessions/1/answers", Value::Null).await;
     assert_eq!(status, 200);
-    assert_eq!(answers["data"][0]["response_text"], "слово");
+    assert_eq!(answers["data"][0]["response_text"], "яблоко");
     assert_eq!(
         send(3, "GET", "/admin/learning/sessions/1/answers", Value::Null)
             .await
@@ -486,6 +527,71 @@ async fn mysql_admin_users() {
     let (status, learner) = send(1, "GET", "/admin/learning/users/2", Value::Null).await;
     assert_eq!(status, 200);
     assert_eq!(learner["data"]["progress"][0]["state"], "LEARNING");
+    let (status, created) = send(
+        1,
+        "POST",
+        "/admin/decks",
+        json!({
+            "title": "Фрукты на итальянском",
+            "creator_id": 3,
+            "source_code": "it",
+            "target_code": "ru",
+            "is_public": false
+        }),
+    )
+    .await;
+    assert_eq!(status, 201);
+    let fruit_deck_id = created["data"].as_u64().unwrap();
+    let (status, library) = send(3, "GET", "/decks/mine", Value::Null).await;
+    assert_eq!(status, 200);
+    let fruit_deck = library["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|deck| deck["deck_id"] == fruit_deck_id)
+        .unwrap();
+    assert_eq!(fruit_deck["creator_id"], 3);
+    assert_eq!(fruit_deck["owner_id"], 3);
+    assert_eq!(fruit_deck["creator_name"], "Robert");
+
+    sqlx::query(
+        "UPDATE decks SET creator_id=1, source_code='ru', target_code='it' WHERE deck_id=?",
+    )
+    .bind(fruit_deck_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repair = include_str!("../../../database/scripts/repair_italian_fruit_deck.sql");
+    assert_eq!(
+        sqlx::query(repair)
+            .execute(&pool)
+            .await
+            .unwrap()
+            .rows_affected(),
+        1
+    );
+    let repaired: (u64, u64, String, String) = sqlx::query_as(
+        "SELECT creator_id, owner_id, source_code, target_code FROM decks WHERE deck_id=?",
+    )
+    .bind(fruit_deck_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(repaired, (3, 3, "it".to_owned(), "ru".to_owned()));
+    assert_eq!(
+        sqlx::query(repair)
+            .execute(&pool)
+            .await
+            .unwrap()
+            .rows_affected(),
+        0
+    );
+    sqlx::query("DELETE FROM decks WHERE deck_id=?")
+        .bind(fruit_deck_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
     let (status, page) = send(1, "GET", "/admin/users?q=bob&per_page=1", Value::Null).await;
     assert_eq!(status, 200);
     assert_eq!(page["meta"]["total"], 1);
@@ -642,7 +748,7 @@ async fn check_registration(state: &crate::state::AppState) {
     };
     // The test mailer renders both messages without sending them to SMTP.
     let email = "registration@example.org";
-    auth::register(state, "new_user", email, "test-password")
+    auth::register(state, "new_user", email, "test-password", true)
         .await
         .unwrap();
     let token = state

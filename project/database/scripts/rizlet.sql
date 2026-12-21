@@ -22,6 +22,18 @@ CREATE TABLE users (
   UNIQUE (avatar_asset_id)
 ) ENGINE=InnoDB;
 
+CREATE TABLE personal_data_consents (
+  consent_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id BIGINT UNSIGNED NOT NULL,
+  policy_version VARCHAR(32) NOT NULL,
+  accepted_at DATETIME(3) NOT NULL,
+  PRIMARY KEY (consent_id),
+  INDEX ix_personal_data_consents_user (user_id, accepted_at),
+  CONSTRAINT fk_personal_data_consents_user
+    FOREIGN KEY (user_id) REFERENCES users (user_id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE roles (
   role_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   name VARCHAR(80) NOT NULL,
@@ -312,6 +324,7 @@ CREATE TABLE study_sessions (
   started_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   finished_at DATETIME(3) NULL,
   passed BOOLEAN NULL,
+  legacy_exercises BOOLEAN NOT NULL DEFAULT TRUE,
   PRIMARY KEY (session_id),
   CHECK (lesson_id IS NULL OR exam_module_id IS NULL),
   CHECK (finished_at IS NULL OR finished_at >= started_at),

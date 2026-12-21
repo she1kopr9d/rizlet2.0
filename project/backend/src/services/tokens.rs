@@ -13,3 +13,9 @@ pub fn hash_refresh(token: &str) -> [u8; 32] {
     hasher.update(token.as_bytes());
     hasher.finalize().into()
 }
+
+pub fn hash_one_time_token(token: &str) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(token.as_bytes());
+    hasher.finalize().into()
+}

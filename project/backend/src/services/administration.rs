@@ -60,17 +60,11 @@ pub async fn deck(db: &MySqlPool, id: u64, page: Pagination) -> Result<DeckDetai
         .await?
         .ok_or(ServiceError::NotFound)
 }
-pub async fn create_deck(
-    db: &MySqlPool,
-    actor: u64,
-    mut input: DeckInput,
-) -> Result<u64, ServiceError> {
+pub async fn create_deck(db: &MySqlPool, mut input: DeckInput) -> Result<u64, ServiceError> {
     input.source_code = language(&input.source_code)?;
     input.target_code = language(&input.target_code)?;
     input.title = text(input.title, 255)?;
-    catalog::create_deck(db, actor, input)
-        .await
-        .map_err(translate)
+    catalog::create_deck(db, input).await.map_err(translate)
 }
 pub async fn append_card(
     db: &MySqlPool,

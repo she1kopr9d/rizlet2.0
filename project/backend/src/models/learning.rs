@@ -184,7 +184,6 @@ pub struct LearningHistoryAnswer {
 pub struct LearnerTask {
     pub position: u32,
     pub block_id: u64,
-    pub term: String,
     pub exercise_type: String,
     pub prompt: String,
     pub audio_text: Option<String>,
@@ -250,6 +249,7 @@ pub struct LessonAnswer<'a> {
     pub is_correct: bool,
     pub quality: f64,
     pub weight_used: f64,
+    pub legacy_exercises: bool,
 }
 
 pub struct NewModule<'a> {
@@ -262,4 +262,114 @@ pub struct NewModule<'a> {
     pub task_blocks: &'a [u64],
     pub meanings: &'a [u64],
     pub lesson_sizes: &'a [usize],
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ExerciseType {
+    WriteTerm,
+    WriteTranslation,
+    ChooseTerm,
+    ChooseTranslation,
+    ListenTerm,
+    ListenTranslation,
+}
+
+impl ExerciseType {
+    pub fn for_position(
+        position: u32,
+        term_code: &str,
+        translation_code: &str,
+        legacy: bool,
+    ) -> Self {
+        let term_first = !legacy || term_code.eq_ignore_ascii_case("en");
+        match position.saturating_sub(1) % 5 {
+            0 if term_first => Self::WriteTerm,
+            0 => Self::WriteTranslation,
+            1 if term_first => Self::WriteTranslation,
+            1 => Self::WriteTerm,
+            2 if term_first => Self::ChooseTerm,
+            2 => Self::ChooseTranslation,
+            3 if term_first => Self::ChooseTranslation,
+            3 => Self::ChooseTerm,
+            4 if !legacy => Self::ListenTerm,
+            4 if translation_code.eq_ignore_ascii_case("ru") => Self::WriteTranslation,
+            4 => Self::ListenTranslation,
+            _ => unreachable!(),
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::WriteTerm => "write_target_to_source",
+            Self::WriteTranslation => "write_source_to_target",
+            Self::ChooseTerm => "choice_target_to_source",
+            Self::ChooseTranslation => "choice_source_to_target",
+            Self::ListenTerm => "listen_source",
+            Self::ListenTranslation => "listen_target",
+        }
+    }
+
+    pub fn correct_answer<'a>(self, term: &'a str, translation: &'a str) -> &'a str {
+        match self {
+            Self::WriteTerm | Self::ChooseTerm | Self::ListenTerm => term,
+            Self::WriteTranslation | Self::ChooseTranslation | Self::ListenTranslation => {
+                translation
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ExerciseType;
+
+    #[test]
+    fn new_lessons_prompt_for_the_term_first_and_listen_to_it() {
+        for (term_code, translation_code) in [("it", "ru"), ("ru", "it"), ("en", "ru")] {
+            let modes = (1..=6)
+                .map(|position| {
+                    ExerciseType::for_position(position, term_code, translation_code, false)
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(
+                modes,
+                [
+                    ExerciseType::WriteTerm,
+                    ExerciseType::WriteTranslation,
+                    ExerciseType::ChooseTerm,
+                    ExerciseType::ChooseTranslation,
+                    ExerciseType::ListenTerm,
+                    ExerciseType::WriteTerm,
+                ]
+            );
+        }
+        assert_eq!(
+            ExerciseType::WriteTerm.correct_answer("mela", "яблоко"),
+            "mela"
+        );
+        assert_eq!(
+            ExerciseType::ListenTerm.correct_answer("mela", "яблоко"),
+            "mela"
+        );
+    }
+
+    #[test]
+    fn old_sessions_keep_the_modes_used_to_record_their_answers() {
+        assert_eq!(
+            ExerciseType::for_position(1, "it", "ru", true),
+            ExerciseType::WriteTranslation
+        );
+        assert_eq!(
+            ExerciseType::for_position(5, "it", "ru", true),
+            ExerciseType::WriteTranslation
+        );
+        assert_eq!(
+            ExerciseType::for_position(5, "ru", "it", true),
+            ExerciseType::ListenTranslation
+        );
+        assert_eq!(
+            ExerciseType::for_position(1, "en", "ru", true),
+            ExerciseType::WriteTerm
+        );
+    }
 }

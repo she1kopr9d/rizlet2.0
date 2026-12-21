@@ -10,6 +10,8 @@ use axum::{
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/register", post(handlers::register))
+        .route("/password-reset/request", post(handlers::request_password_reset))
+        .route("/password-reset/confirm", post(handlers::reset_password))
         .route("/verify-email", get(handlers::verify_email))
         .route("/resend-verification", post(handlers::resend_verification))
         .route("/login", post(handlers::login))

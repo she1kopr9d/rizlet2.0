@@ -46,7 +46,9 @@ for component in backend frontend; do
     if podman image exists "$image"; then
         continue
     fi
-    if [[ "$component" == frontend && -f "$config_dir/frontend.env" ]]; then
+    if [[ "$component" == backend ]]; then
+        podman build --tag "$image" --build-arg "RIZLET_BUILD_COMMIT=$revision" "$project/backend"
+    elif [[ -f "$config_dir/frontend.env" ]]; then
         (
             umask 077
             context=$(mktemp -d)
@@ -90,7 +92,8 @@ start_application() {
     local version=$1
     podman run --detach --replace --name rizlet-backend --network rizlet \
         --network-alias backend --restart unless-stopped \
-        --env-file "$config_dir/backend.env" "localhost/rizlet-backend:$version" &&
+        --env-file "$config_dir/backend.env" --env RIZLET_ENVIRONMENT=production \
+        "localhost/rizlet-backend:$version" &&
     podman run --detach --replace --name rizlet-frontend --network rizlet \
         --restart unless-stopped --publish "$listen:80" "localhost/rizlet-frontend:$version"
 }

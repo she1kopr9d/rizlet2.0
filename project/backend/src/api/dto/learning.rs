@@ -201,7 +201,6 @@ pub struct LearningHistoryAnswer {
 pub struct LearnerTask {
     pub position: u32,
     pub block_id: u64,
-    pub term: String,
     pub exercise_type: String,
     pub prompt: String,
     pub audio_text: Option<String>,
@@ -462,7 +461,6 @@ impl From<learning::LearnerTask> for LearnerTask {
         Self {
             position: model.position,
             block_id: model.block_id,
-            term: model.term,
             exercise_type: model.exercise_type,
             prompt: model.prompt,
             audio_text: model.audio_text,

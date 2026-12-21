@@ -13,10 +13,8 @@ export function parseDeckImport(text:string,fileName='') : ImportedDeck {
   if(file.format!=='lexi'||file.version!==1||!Array.isArray(file.decks)||file.decks.length!==1)throw new Error('Поддерживается версия .lexi 1 с одним словарём в файле.')
   const deck=file.decks[0] as {title?:unknown;src_lang?:unknown;dst_lang?:unknown;cards?:unknown}
   if(!deck||!Array.isArray(deck.cards))throw new Error('В файле .lexi не найден список карточек.')
-  const cards=deck.cards.map((raw,index)=>{const card=raw as {term?:unknown;definition?:unknown};if(typeof card.term!=='string'||typeof card.definition!=='string')throw new Error(`В карточке ${index+1} отсутствуют термин или перевод.`);return{term:card.definition.trim(),translation:card.term.trim()}})
-  // Rizlet prompts from the base-language side and treats the translation side as the learned language.
-  // .lexi exports put the learned term first, so reverse both the language pair and card fields.
-  return{title:typeof deck.title==='string'?deck.title:undefined,source_code:typeof deck.dst_lang==='string'?deck.dst_lang:undefined,target_code:typeof deck.src_lang==='string'?deck.src_lang:undefined,cards:validate(cards),format:'.lexi'}
+  const cards=deck.cards.map((raw,index)=>{const card=raw as {term?:unknown;definition?:unknown};if(typeof card.term!=='string'||typeof card.definition!=='string')throw new Error(`В карточке ${index+1} отсутствуют термин или перевод.`);return{term:card.term.trim(),translation:card.definition.trim()}})
+  return{title:typeof deck.title==='string'?deck.title:undefined,source_code:typeof deck.src_lang==='string'?deck.src_lang:undefined,target_code:typeof deck.dst_lang==='string'?deck.dst_lang:undefined,cards:validate(cards),format:'.lexi'}
  }
  const lines=input.split(/\r?\n/).map(line=>line.trim()).filter(Boolean)
  const first=lines.find(line=>!/^\s*#/.test(line))??''

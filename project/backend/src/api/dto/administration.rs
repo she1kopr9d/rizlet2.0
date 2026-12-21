@@ -18,7 +18,8 @@ pub struct TagInput {
 
 #[derive(Deserialize)]
 pub struct DeckInput {
-    pub owner_id: u64,
+    #[serde(alias = "owner_id")]
+    pub creator_id: u64,
     pub source_code: String,
     pub target_code: String,
     pub title: String,

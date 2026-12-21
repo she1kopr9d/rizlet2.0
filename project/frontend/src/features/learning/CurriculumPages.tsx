@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, BookOpen, Check, Clock3, GraduationCap, Volume2, X } from 'lucide-react'
 import { Alert, Button, EmptyState, Input, Loader } from '../../components/ui'
+import { languageName } from '../../lib/deck-languages'
 import { useResource } from '../../hooks/useResource'
 import { useSessionProfile } from '../admin/access'
 import * as api from './api'
 import s from './LearningPage.module.css'
 
-function speakTarget(text: string, languageCode: string) {
+function speak(text: string, languageCode: string) {
   if (!('speechSynthesis' in window)) return
   window.speechSynthesis.cancel()
   const language = languageCode.toLowerCase()
@@ -106,7 +107,7 @@ function LessonQuestion({lesson, task, advance}: {
 }) {
   const profile = useSessionProfile()
   const isAdmin = Boolean(profile?.permissions.includes('admin.panel'))
-  const started = useRef(performance.now())
+  const started = useRef<number | null>(null)
   const locked = useRef(false)
   const [response, setResponse] = useState('')
   const [result, setResult] = useState<api.LearnerTaskAnswer>()
@@ -114,10 +115,17 @@ function LessonQuestion({lesson, task, advance}: {
   const [submitting, setSubmitting] = useState(false)
   const disabled = submitting || Boolean(result)
   const choiceMode = task.exercise_type.startsWith('choice_')
-  const listening = task.exercise_type === 'listen_target'
+  const listening = task.exercise_type === 'listen_source' || task.exercise_type === 'listen_target'
+  const answerIsTerm = task.exercise_type === 'listen_source' || task.exercise_type.endsWith('_target_to_source')
+  const answerCode = answerIsTerm ? lesson.source_code : lesson.target_code
+  const promptCode = answerIsTerm ? lesson.target_code : lesson.source_code
   const play = useCallback(() => {
-    if (task.audio_text) speakTarget(task.audio_text, lesson.target_code)
-  }, [task, lesson.target_code])
+    if (task.audio_text) speak(task.audio_text, answerCode)
+  }, [task.audio_text, answerCode])
+
+  useEffect(() => {
+    started.current = performance.now()
+  }, [])
 
   useEffect(() => {
     if (!listening) return
@@ -137,7 +145,8 @@ function LessonQuestion({lesson, task, advance}: {
     setSubmitting(true)
     setError('')
     try {
-      const elapsed = (performance.now() - started.current) / 1000
+      const submitted = performance.now()
+      const elapsed = (submitted - (started.current ?? submitted)) / 1000
       setResult(await api.answer(lesson.lesson_id, task.position, value, elapsed, isAdmin))
     } catch (reason) {
       locked.current = false
@@ -161,11 +170,10 @@ function LessonQuestion({lesson, task, advance}: {
     return () => window.removeEventListener('keydown', onKey)
   }, [choiceMode, disabled, submit, task])
 
-  const modeLabel = task?.exercise_type === 'write_source_to_target' ? `НАПИШИ ПЕРЕВОД · ${lesson.source_code.toUpperCase()} → ${lesson.target_code.toUpperCase()}`
-    : task?.exercise_type === 'write_target_to_source' ? `НАПИШИ СЛОВО · ${lesson.target_code.toUpperCase()} → ${lesson.source_code.toUpperCase()}`
-    : task?.exercise_type === 'choice_source_to_target' ? `ВЫБЕРИ ПЕРЕВОД · ${lesson.source_code.toUpperCase()} → ${lesson.target_code.toUpperCase()}`
-    : task?.exercise_type === 'choice_target_to_source' ? `ВЫБЕРИ СЛОВО · ${lesson.target_code.toUpperCase()} → ${lesson.source_code.toUpperCase()}`
-    : `АУДИРОВАНИЕ · ${lesson.target_code.toUpperCase()} · НАПИШИ УСЛЫШАННОЕ`
+  const side = answerIsTerm ? 'ТЕРМИН' : 'ПЕРЕВОД'
+  const modeLabel = listening
+    ? `АУДИРОВАНИЕ · ${languageName(answerCode)}`
+    : `${choiceMode ? 'ВЫБЕРИ' : 'НАПИШИ'} ${side} · ${languageName(promptCode)} → ${languageName(answerCode)}`
 
   return <section className={s.panel}>
     <div className={s.lessonTask}>
@@ -173,11 +181,11 @@ function LessonQuestion({lesson, task, advance}: {
       <div className={s.prompt}>
         {listening
           ? <Button variant="secondary" iconLeft={<Volume2 size={16}/>} onClick={play}>Прослушать</Button>
-          : <h2>{task.prompt}</h2>}
+          : <h2 lang={promptCode}>{task.prompt}</h2>}
       </div>
       <p className={s.exerciseHint}>{choiceMode
         ? 'Выбери вариант мышью или клавишей с его номером'
-        : listening ? 'Напиши услышанное на изучаемом языке' : 'Введи перевод и нажми Enter'}</p>
+        : listening ? 'Напиши услышанное' : `Введи ${answerIsTerm ? 'термин' : 'перевод'} и нажми Enter`}</p>
       <div className={s.responseArea}>
         {choiceMode ? <div className={s.choiceList}>
           {task.choices.map((choice, i) => {
@@ -187,7 +195,7 @@ function LessonQuestion({lesson, task, advance}: {
               : result && !result.is_correct && choice === result.correct_answer ? s.choiceRevealed : ''
             return <button type="button" className={[s.choice, status].join(' ')} key={choice}
               disabled={disabled} onClick={() => void submit(choice)}>
-              <span className={s.choiceHotkey}>{i + 1}</span><span>{choice}</span>
+              <span className={s.choiceHotkey}>{i + 1}</span><span lang={answerCode}>{choice}</span>
             </button>
           })}
           <span className={s.srOnly} role="status">{result && (result.is_correct ? 'Верно' : 'Неверно. Правильный ответ — ' + result.correct_answer)}</span>
@@ -195,7 +203,7 @@ function LessonQuestion({lesson, task, advance}: {
           event.preventDefault()
           void submit(response)
         }}>
-          <Input autoFocus autoComplete="off" spellCheck={false} aria-label="Ваш ответ"
+          <Input autoFocus autoComplete="off" spellCheck={false} lang={answerCode} aria-label="Ваш ответ"
             className={[s.answerInput, result ? result.is_correct ? s.answerCorrect : s.answerWrong : ''].join(' ')}
             value={response} readOnly={disabled} onChange={event => setResponse(event.target.value)}
             onKeyDown={event => { if (event.key === 'Enter' && (event.repeat || event.nativeEvent.isComposing)) event.preventDefault() }}
@@ -231,7 +239,7 @@ export function LessonPreviewPage() {
     <Link className={s.back} to={`/learning/modules/${lesson.module_id}`}><ArrowLeft size={15}/> К учебному плану</Link>
     <header className={s.header}><div><span className={s.eyebrow}>ПЕРЕД УРОКОМ · УРОК {lesson.position} ИЗ {lesson.lesson_count}</span><h1>{lesson.module_title}</h1><p>Просмотрите слова и переводы перед заданиями.</p></div><span className={s.headerIcon}><BookOpen size={24}/></span></header>
     <section className={s.panel}>
-      <div className={s.wordTable}><div className={s.wordTableHead}><span>{lesson.source_code.toUpperCase()}</span><span>{lesson.target_code.toUpperCase()}</span></div>{lesson.words.map((word, index) => <div className={s.wordRow} key={`${index}-${word.term}`}><span>{word.term}</span><span>{word.translation}</span></div>)}</div>
+      <div className={s.wordTable}><div className={s.wordTableHead}><span>Перевод · {languageName(lesson.target_code)}</span><span>Термин · {languageName(lesson.source_code)}</span></div>{lesson.words.map((word, index) => <div className={s.wordRow} key={`${index}-${word.term}`}><span lang={lesson.target_code}>{word.translation}</span><span lang={lesson.source_code}>{word.term}</span></div>)}</div>
       <Link className={s.startLesson} to={`/learning/lessons/${lesson.lesson_id}`}>Начать урок <ArrowRight size={17}/></Link>
     </section>
   </main>

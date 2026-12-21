@@ -6,6 +6,7 @@ import { Field, Input } from '../../components/ui/Field'
 import { Button } from '../../components/ui/Button'
 import { Alert } from '../../components/ui/Feedback'
 import s from './ForgotPasswordPage.module.css'
+import { request_password_reset } from '../../api/auth/password_reset'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -37,10 +38,7 @@ export default function ForgotPasswordPage() {
 
     setLoading(true)
     try {
-      // TODO: заменить на реальный вызов API
-      // await api.forgotPassword({ email })
-      await new Promise((resolve) => setTimeout(resolve, 1200))
-
+      await request_password_reset(email.trim())
       setSent(true)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось отправить письмо')
@@ -62,7 +60,7 @@ export default function ForgotPasswordPage() {
             <p className={s.eyebrow}>письмо отправлено</p>
             <h1 className={s.title}>Проверьте почту</h1>
             <p className={s.subtitle}>
-              Мы отправили инструкцию по восстановлению пароля на{' '}
+              Если аккаунт с таким адресом существует, на него отправлена инструкция по сбросу пароля:{' '}
               <span className={s.email}>{email}</span>. Ссылка действует 30 минут.
             </p>
           </header>

@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Alert, Button, EmptyState, Field, ListGroup, ListRow, Loader, Pagination, Select, Switch } from '../../components/ui'
+import { deckDirection } from '../../lib/deck-languages'
 import { useResource } from '../../hooks/useResource'
 import { useSessionProfile } from './access'
 import { adminGet, adminWrite, deckPage, type DeckDetails, type Language, type Tag } from './educationApi'
@@ -28,14 +29,14 @@ export default function MaterialsPage() {
     {(catalog.loading || decks.loading) && <Loader />}
     {editable && data && <EditForm title="Новый словарь" label="Создать словарь" reload={decks.reload} save={async form => {
       const id = await adminWrite<number>('post', '/decks', {
-        title: field(form, 'title'), owner_id: Number(field(form, 'owner_id')),
+        title: field(form, 'title'), creator_id: Number(field(form, 'creator_id')),
         source_code: field(form, 'source_code'), target_code: field(form, 'target_code'), is_public: field(form, 'is_public') === 'true',
       })
       navigate('/admin/materials/' + id)
     }}>
       <TextField name="title" label="Название" maxLength={255} />
-      <TextField name="owner_id" label="ID владельца" type="number" min={1} />
-      {([['source_code', 'Язык термина'], ['target_code', 'Язык перевода']] as const).map(([name,label]) =>
+      <TextField name="creator_id" label="ID создателя" type="number" min={1} />
+      {([['source_code', 'Изучаемый язык (термин)'], ['target_code', 'Язык перевода']] as const).map(([name,label]) =>
         <Field label={label} key={name}><Select name={name} required defaultValue=""><option value="" disabled>Выберите язык</option>
           {languages.map(language => <option key={language.code} value={language.code}>{language.name}</option>)}
         </Select></Field>)}
@@ -43,7 +44,7 @@ export default function MaterialsPage() {
     </EditForm>}
     {decks.data && (decks.data.data.length ? <>
       <ListGroup>{decks.data.data.map(deck => <Link className={s.userLink} key={deck.deck_id} to={String(deck.deck_id)}>
-        <ListRow title={deck.title} subtitle={`${deck.source_code} → ${deck.target_code} · владелец №${deck.owner_id}`}
+        <ListRow title={deck.title} subtitle={`${deckDirection(deck)} · создатель №${deck.creator_id}`}
           meta={deck.is_public ? 'Публичный' : 'Личный'} chevron />
       </Link>)}</ListGroup>
       {decks.data.meta.total_pages > 1 && <Pagination page={page} pages={decks.data.meta.total_pages} onChange={setPage} />}
@@ -81,7 +82,7 @@ export function MaterialDetailPage() {
     {resource.loading && <Loader />}
     {resource.error && <Alert tone="danger">{resource.error}</Alert>}
     {data && <>
-      <header className={s.sectionBar}><div><h2>{data.deck.title}</h2><p>{data.deck.source_code} → {data.deck.target_code} · Подписчиков {data.subscriber_count} · Владелец №{data.deck.owner_id}</p></div></header>
+      <header className={s.sectionBar}><div><h2>{data.deck.title}</h2><p>{deckDirection(data.deck)} · Подписчиков {data.subscriber_count} · Создатель №{data.deck.creator_id}{data.deck.owner_id !== data.deck.creator_id && <> · Владелец №{data.deck.owner_id}</>}</p></div></header>
       <div className={s.chips}>{data.tags.map(t => <span key={t.slug}>{t.name}</span>)}</div>
       {data.cards.length ? <ListGroup>{data.cards.map(card => <ListRow key={card.card_id} title={card.term ?? 'Нет текстового термина'} subtitle={card.translation ?? 'Нет текстового перевода'} meta={`№${card.position}`} />)}</ListGroup>
         : <EmptyState compact title={page === 1 ? 'Добавьте первую карточку' : 'На этой странице нет карточек'} />}
@@ -94,7 +95,7 @@ export function MaterialDetailPage() {
         <EditForm title="Новая карточка" label="Добавить карточку" reset reload={resource.reload} save={form => adminWrite('post',path + '/cards',{
           term:field(form,'term'), translation:field(form,'translation'),
         })}>
-          <TextField name="term" label="Термин" maxLength={2000} /><TextField name="translation" label="Перевод" maxLength={2000} />
+          <TextField name="term" label={`Термин · ${data.deck.source_code.toUpperCase()}`} maxLength={2000} /><TextField name="translation" label={`Перевод · ${data.deck.target_code.toUpperCase()}`} maxLength={2000} />
         </EditForm>
         <EditForm title="Теги словаря" label="Привязать тег" reset reload={resource.reload} save={form => adminWrite('put',path + '/tags/' + encodeURIComponent(field(form,'tag')))}>
           {catalog.error && <Alert tone="danger">{catalog.error}</Alert>}

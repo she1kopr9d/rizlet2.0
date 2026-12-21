@@ -13,6 +13,7 @@ import s from './AuthForm.module.css'
 export default function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
+  const passwordReset = new URLSearchParams(location.search).get('passwordReset') === 'success'
 
   const fromState = (location.state as { from?: { pathname: string } | string } | null)?.from
   const from = typeof fromState === 'string' ? fromState : fromState?.pathname ?? '/dashboard'
@@ -71,6 +72,7 @@ export default function LoginPage() {
         </header>
 
         <form onSubmit={handleSubmit} noValidate>
+          {passwordReset && <div className={s.alertSlot}><Alert tone="success" title="Пароль изменён">Войдите с новым паролем.</Alert></div>}
           {error && (
             <div className={s.alertSlot}>
               <Alert tone="danger" title="Не удалось войти">

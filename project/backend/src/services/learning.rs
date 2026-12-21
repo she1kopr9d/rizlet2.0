@@ -1,7 +1,7 @@
 use crate::{
     models::learning::{
-        LearnerLesson, LearnerModule, LearningHistory, LessonAnswer, LessonPreview, LessonResult,
-        NewModule,
+        ExerciseType, LearnerLesson, LearnerModule, LearningHistory, LessonAnswer, LessonPreview,
+        LessonResult, NewModule,
     },
     repositories::learning,
     services::{
@@ -212,16 +212,17 @@ pub async fn submit_lesson_answer(
     let context = learning::answer_context(&state.db, user_id, lesson_id, position)
         .await
         .map_err(map_db)?;
-    let correct_answer = match context.exercise_type {
-        "write_source_to_target" | "choice_source_to_target" => context.translation.clone(),
-        "write_target_to_source" | "choice_target_to_source" => context.term.clone(),
-        "listen_target" => context.translation.clone(),
-        _ => context.translation.clone(),
-    };
-    let is_choice = context.exercise_type.starts_with("choice_");
+    let correct_answer = context
+        .exercise_type
+        .correct_answer(&context.term, &context.translation)
+        .to_owned();
+    let is_choice = matches!(
+        context.exercise_type,
+        ExerciseType::ChooseTerm | ExerciseType::ChooseTranslation
+    );
     let weight = match context.exercise_type {
-        "choice_source_to_target" | "choice_target_to_source" => 0.75,
-        "listen_target" => 1.25,
+        ExerciseType::ChooseTerm | ExerciseType::ChooseTranslation => 0.75,
+        ExerciseType::ListenTerm | ExerciseType::ListenTranslation => 1.25,
         _ => 1.0,
     };
     let is_correct = answers_match(&response_text, &correct_answer, !is_choice);
@@ -247,6 +248,7 @@ pub async fn submit_lesson_answer(
             is_correct,
             quality,
             weight_used: weight,
+            legacy_exercises: context.legacy_exercises,
         },
     )
     .await

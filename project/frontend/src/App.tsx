@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react'
 import DecksPage, { DeckDetailPage } from './features/decks/DecksPage'
 import LearningPage from './features/learning/LearningPage'
 import { LessonPage, LessonPreviewPage, LearningHistoryPage, ModuleCurriculumPage } from './features/learning/CurriculumPages'
@@ -8,7 +9,9 @@ import { Routes, Route, Navigate, useParams } from 'react-router-dom'
 
 import LoginPage from './pages/auth/Login'
 import RegisterPage from './pages/auth/Register'
-// import ForgotPasswordPage from './pages/auth/ForgotPassword'
+const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPassword'))
+const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage'))
+const LegalPage = lazy(() => import('./pages/LegalPage'))
 import NotFoundPage from './pages/NotFoundPage'
 import CheckEmailPage from './pages/auth/CheckEmailPage'
 import VerifyEmailPage from './pages/auth/VerifyEmailPage'
@@ -20,6 +23,7 @@ import PermissionsPage from './features/rbac/pages/PermissionsPage'
 import RolesPage from './features/rbac/pages/RolesPage'
 import RoleDetailPage from './features/rbac/pages/RoleDetailPage'
 import AdminLayout from './features/admin/AdminLayout'
+import BuildInfoPage from './features/admin/BuildInfoPage'
 import UsersPage from './features/admin/UsersPage'
 import UserDetailPage from './features/admin/UserDetailPage'
 import AppLayout from './layout/AppLayout'
@@ -42,8 +46,13 @@ function LegacyAdminPath({ section }: { section: 'roles' | 'users' }) {
 export default function App() {
     return (
         <>
-            <Routes>
+            <Suspense fallback={null}><Routes>
                 <Route path="/register" element={<RegisterPage />} />
+                <Route path="/terms" element={<LegalPage />} />
+                <Route path="/privacy" element={<LegalPage />} />
+                <Route path="/consent" element={<LegalPage />} />
+                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                <Route path="/reset-password" element={<ResetPasswordPage />} />
                 <Route path="/check-email" element={<CheckEmailPage />} />
                 <Route path="/verify-email" element={<VerifyEmailPage />} />
                 <Route path="/login" element={<LoginPage />} />
@@ -63,6 +72,7 @@ export default function App() {
                     <Route path="/:username" element={<PublicProfileRoute />} />
                     <Route path="/admin" element={<AdminLayout />}>
                         <Route path="users" element={<UsersPage />} />
+                        <Route path="build-info" element={<BuildInfoPage />} />
                         <Route path="users/:id" element={<UserDetailPage />} />
                         <Route path="roles" element={<RolesPage />} />
                         <Route path="roles/:id" element={<RoleDetailPage />} />
@@ -77,9 +87,8 @@ export default function App() {
                     <Route path="/rbac/roles/:id" element={<LegacyAdminPath section="roles" />} />
                     <Route path="/rbac/users/:id/roles" element={<LegacyAdminPath section="users" />} />
                 </Route>
-                {/* <Route path="/forgot-password" element={<ForgotPasswordPage />} /> */}
                 <Route path="*" element={<NotFoundPage />} />
-            </Routes>
+            </Routes></Suspense>
         </>
     )
 }

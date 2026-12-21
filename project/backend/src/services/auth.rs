@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration as StdDuration;
 use uuid::Uuid;
 
-use crate::email::{ConfirmationEmail, TwoFactorEmail};
+use crate::email::{ConfirmationEmail, PasswordResetEmail, TwoFactorEmail};
 use crate::models::user::User;
 use crate::repositories::{refresh_token_repo, user_repo};
 use crate::services::{error::ServiceError, jwt, password, tokens};
@@ -11,12 +11,16 @@ use crate::state::AppState;
 
 const CONFIRM_TTL: StdDuration = StdDuration::from_secs(24 * 3600);
 const TWO_FA_TTL: StdDuration = StdDuration::from_secs(600);
+const PASSWORD_RESET_TTL: StdDuration = StdDuration::from_secs(30 * 60);
+const PASSWORD_RESET_COOLDOWN: StdDuration = StdDuration::from_secs(60);
+const PRIVACY_POLICY_VERSION: &str = "1.0";
 
 #[derive(Serialize, Deserialize)]
 struct PendingRegistration {
     username: String,
     email: String,
     password_hash: String,
+    consented_at: chrono::DateTime<Utc>,
 }
 
 fn pending_reg_key(token: &str) -> String {
@@ -48,7 +52,11 @@ pub async fn register(
     username: &str,
     email: &str,
     raw_password: &str,
+    consent: bool,
 ) -> Result<(), ServiceError> {
+    if !consent {
+        return Err(ServiceError::Validation("Для регистрации необходимо согласие на обработку персональных данных".into()));
+    }
     if username.len() < 3 || username.len() > 50 {
         return Err(ServiceError::Validation("username: 3-50 символов".into()));
     }
@@ -99,6 +107,7 @@ pub async fn register(
         username: username.to_string(),
         email: email.to_string(),
         password_hash,
+        consented_at: Utc::now(),
     };
     let json =
         serde_json::to_string(&pending).map_err(|e| ServiceError::Internal(e.to_string()))?;
@@ -166,6 +175,13 @@ pub async fn verify_email(state: &AppState, token: &str) -> Result<User, Service
         Err(e) => return Err(ServiceError::Internal(e.to_string())),
     };
 
+    user_repo::record_registration_consent(
+        &state.db,
+        user.id,
+        PRIVACY_POLICY_VERSION,
+        pending.consented_at,
+    ).await?;
+
     match crate::repositories::rbac_repo::find_role_by_name(&state.db, "Пользователь").await
     {
         Ok(Some(role)) => {
@@ -185,6 +201,55 @@ pub async fn verify_email(state: &AppState, token: &str) -> Result<User, Service
 
     cleanup_pending(state, token, &pending).await;
     Ok(user)
+}
+
+pub async fn request_password_reset(state: &AppState, email: &str) -> Result<(), ServiceError> {
+    if email.len() > 254 || !email.contains('@') {
+        return Err(ServiceError::Validation("Укажите корректный email".into()));
+    }
+    let normalized = email.trim().to_ascii_lowercase();
+    let cooldown_key = format!("password_reset_cooldown:{normalized}");
+    if state.cache.exists(&cooldown_key).await.map_err(|e| ServiceError::Internal(e.to_string()))? {
+        return Ok(());
+    }
+    state.cache.set(&cooldown_key, "1", PASSWORD_RESET_COOLDOWN).await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+
+    let Some(user) = user_repo::find_by_email(&state.db, &normalized).await? else {
+        return Ok(());
+    };
+    let token = Uuid::new_v4().to_string();
+    let token_hash = tokens::hash_one_time_token(&token);
+    let reset_key = format!("password_reset:{}", hex::encode(token_hash));
+    state.cache.set(&reset_key, &user.id.to_string(), PASSWORD_RESET_TTL).await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    let url = format!("{}/reset-password?token={token}", app_base_url());
+    state.mailer.send(&PasswordResetEmail { to: &user.email, reset_url: &url }).await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?;
+    Ok(())
+}
+
+pub async fn reset_password(state: &AppState, token: &str, new_password: &str) -> Result<(), ServiceError> {
+    if token.is_empty() || token.len() > 128 {
+        return Err(ServiceError::Validation("Ссылка для сброса пароля недействительна или истекла".into()));
+    }
+    if new_password.chars().count() < 8 || new_password.chars().count() > 256 {
+        return Err(ServiceError::Validation("Пароль должен содержать от 8 до 256 символов".into()));
+    }
+    let token_hash = tokens::hash_one_time_token(token);
+    let reset_key = format!("password_reset:{}", hex::encode(token_hash));
+    let user_id = state.cache.get(&reset_key).await
+        .map_err(|e| ServiceError::Internal(e.to_string()))?
+        .ok_or(ServiceError::Validation("Ссылка для сброса пароля недействительна или истекла".into()))?
+        .parse::<u64>().map_err(|_| ServiceError::Internal("Некорректный токен сброса пароля".into()))?;
+    let user = user_repo::find_by_id(&state.db, user_id).await?.ok_or(ServiceError::NotFound)?;
+    if password::verify(new_password, &user.password_hash)? {
+        return Err(ServiceError::Validation("Новый пароль должен отличаться от текущего".into()));
+    }
+    let password_hash = password::hash(new_password)?;
+    user_repo::update_password(&state.db, user_id, &password_hash).await?;
+    state.cache.delete(&reset_key).await.map_err(|e| ServiceError::Internal(e.to_string()))?;
+    Ok(())
 }
 
 pub async fn resend_verification(state: &AppState, email: &str) -> Result<(), ServiceError> {

@@ -2,7 +2,7 @@ pub mod client;
 pub mod templates;
 
 pub use client::Mailer;
-pub use templates::{ConfirmationEmail, TwoFactorEmail};
+pub use templates::{ConfirmationEmail, PasswordResetEmail, TwoFactorEmail};
 
 use lettre::message::{Mailbox, Message};
 

@@ -1,3 +1,4 @@
+import { deckDirection } from '../lib/deck-languages'
 import { useEffect, useRef, useState } from 'react'
 import { BookOpen, CalendarDays, Camera, Flame, Layers3, Sparkles } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -77,7 +78,7 @@ export default function ProfilePage({ username }: { username?: string }) {
       <section className={s.dictionarySection}>
         <div className={s.sectionHead}><h2>{ownProfile?'Мои словари':'Словари пользователя'}</h2><span className={s.count}>{profile.public_deck_count}</span></div>
         {state.decks.length ? <div className={s.deckGrid}>{state.decks.map(deck=><Link className={s.deckCard} key={deck.deck_id} to={`/decks/${deck.deck_id}`}>
-          <span className={s.deckLanguages}>{deck.source_code.toUpperCase()} <span>→</span> {deck.target_code.toUpperCase()}</span><h3>{deck.title}</h3><span className={s.deckMeta}><BookOpen size={14}/>{deck.card_count} карточек</span>
+          <span className={s.deckLanguages}>{deckDirection(deck)}</span><h3>{deck.title}</h3><span className={s.deckMeta}><BookOpen size={14}/>{deck.card_count} карточек</span>
           {deck.tags&&<div className={s.tags}>{deck.tags.split(', ').slice(0,3).map(tag=><span key={tag}>#{tag}</span>)}</div>}
         </Link>)}</div> : <div className={s.empty}><div className={s.emptyIcon}><BookOpen size={21}/></div><h3>Публичных словарей пока нет</h3><p>{ownProfile?'Опубликуйте словарь, чтобы он появился в профиле.':'Автор пока не поделился словарями.'}</p>{ownProfile&&<Link to="/decks/mine">Открыть мои словари <span>→</span></Link>}</div>}
       </section>
