@@ -1,13 +1,3 @@
-//! Единственный источник правды о правах в системе.
-//!
-//! Добавить право = добавить:
-//!   1. `PermissionDef` константу с code + verbose_name
-//!   2. Его в `ALL`
-//!   3. Маркерную структуру `impl Permission`
-//!
-//! `validate_registry()` при старте проверит, что все три добавлены.
-//! `sync_permissions()` при старте приведёт БД в соответствие с `ALL`.
-
 use std::collections::HashSet;
 
 #[derive(Debug, Clone, Copy)]

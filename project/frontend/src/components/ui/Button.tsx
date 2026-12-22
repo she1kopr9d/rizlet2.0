@@ -1,4 +1,4 @@
-/* eslint-disable react-refresh/only-export-components -- buttonClass — публичная утилита библиотеки */
+
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { Loader } from './Feedback'
 import { cn } from '../../lib/format'

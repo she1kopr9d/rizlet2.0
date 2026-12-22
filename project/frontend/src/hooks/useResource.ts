@@ -6,7 +6,7 @@ function message(reason: unknown) {
   return reason instanceof Error ? reason.message : 'Ошибка запроса';
 }
 
-// Pass a module-level function or a callback memoized by its request parameters.
+
 export function useResource<T>(load: Loader<T>) {
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{

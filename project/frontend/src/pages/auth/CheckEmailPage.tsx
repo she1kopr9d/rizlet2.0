@@ -1,4 +1,4 @@
-// src/pages/auth/CheckEmailPage.tsx
+
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { MailCheck, RotateCw } from 'lucide-react'

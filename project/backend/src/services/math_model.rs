@@ -77,8 +77,6 @@ impl std::error::Error for ModelError {}
 pub struct LearningModel {
     settings: UserLearningSettings,
 }
-
-// A plan validates the input, expands it into tasks, then arranges those tasks.
 trait PlanTemplate {
     type Output;
 

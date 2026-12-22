@@ -1,7 +1,6 @@
 use chrono::{DateTime, Utc};
 use sqlx::FromRow;
 
-/// Read projection for `languages`.
 #[derive(Debug, FromRow)]
 pub struct Language {
     pub code: String,
@@ -9,14 +8,12 @@ pub struct Language {
     pub native_name: String,
 }
 
-/// Read projection for `tags`.
 #[derive(Debug, FromRow)]
 pub struct Tag {
     pub slug: String,
     pub name: String,
 }
 
-/// Read projection for `decks`.
 #[derive(Debug, FromRow)]
 pub struct Deck {
     pub deck_id: u64,

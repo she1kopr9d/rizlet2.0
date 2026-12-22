@@ -1,4 +1,4 @@
-// src/app/layout/useTheme.ts
+
 import { useEffect, useState } from 'react'
 
 export type Theme = 'light' | 'dark'
@@ -10,7 +10,7 @@ export function useTheme() {
       const stored = localStorage.getItem(STORAGE_KEY)
       if (stored === 'light' || stored === 'dark') return stored
     } catch {
-      /* storage может быть недоступен */
+      
     }
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
   })
@@ -20,7 +20,7 @@ export function useTheme() {
     try {
       localStorage.setItem(STORAGE_KEY, theme)
     } catch {
-      /* no-op */
+      
     }
   }, [theme])
 

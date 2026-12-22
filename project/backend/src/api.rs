@@ -1,4 +1,4 @@
-#[allow(dead_code)] // Table projections are picked up when their routes are implemented.
+#[allow(dead_code)]
 pub mod dto;
 pub mod error;
 pub mod extractors;

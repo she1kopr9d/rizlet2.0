@@ -7,7 +7,7 @@ pub mod rbac;
 pub mod test_user;
 pub mod tokens;
 pub mod users;
-// Shared learning equations used by lesson, exam, and review workflows.
+
 #[allow(dead_code)]
 pub mod math_model;
 

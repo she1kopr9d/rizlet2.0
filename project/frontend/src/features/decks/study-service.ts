@@ -20,7 +20,7 @@ export interface StudyService {
   fork(id: number): Promise<number>
 }
 
-/** Remote Proxy centralizes the authenticated HTTP boundary used by the deck screens. */
+
 export class RemoteStudyProxy implements StudyService {
   catalog(signal?: AbortSignal) { return remoteApi.catalog(signal) }
   list(path: string, params: Record<string, string | number | undefined>, signal?: AbortSignal) { return remoteApi.list(path, params, signal) }
@@ -39,7 +39,7 @@ export class RemoteStudyProxy implements StudyService {
   fork(id: number) { return remoteApi.fork(id) }
 }
 
-/** Facade provides the page-level deck workflows and keeps parsing separate from transport. */
+
 export class StudyFacade implements StudyService {
   private readonly remote: StudyService
   constructor(remote: StudyService = new RemoteStudyProxy()) { this.remote = remote }

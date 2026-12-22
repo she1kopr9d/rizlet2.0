@@ -570,8 +570,6 @@ struct ExamFinishedEvent {
     passed: bool,
 }
 
-/// Observer for a committed-to-be exam result; called only by the transaction
-/// that changes one active session to finished.
 struct ExamFinishedObserver;
 
 impl ExamFinishedObserver {

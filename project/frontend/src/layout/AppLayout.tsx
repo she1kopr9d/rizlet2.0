@@ -1,4 +1,4 @@
-// src/app/layout/AppLayout.tsx
+
 import { useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { LogOut, Menu as MenuIcon, Moon, Sun, Ellipsis, Settings2, UserRound, ChevronDown, FolderTree, Wrench } from 'lucide-react'

@@ -1,22 +1,22 @@
 import type { ApiResponse, ApiFailure, PaginatedResponse } from './contracts';
-// httpClient.ts
+
 import axios from 'axios';
 import type { AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 
 type RetryableRequest = InternalAxiosRequestConfig & { authRefreshRetried?: boolean }
 type UnauthorizedRefresh = () => Promise<string | undefined>
 
-/** Опции одного запроса */
+
 export interface RequestOptions<D = unknown> {
-  /** Query-параметры */
+  
   params?: Record<string, string | number | boolean | undefined | null>;
-  /** Тело запроса */
+  
   body?: D;
-  /** Доп. заголовки (мержатся с дефолтными) */
+  
   headers?: Record<string, string>;
-  /** Отмена запроса */
+  
   signal?: AbortSignal;
-  /** Таймаут в мс (переопределяет дефолтный) */
+  
   timeout?: number;
 }
 
@@ -57,7 +57,7 @@ export class HttpClient {
     return data;
   }
 
-  // --- Методы-шорткаты ---
+  
 
   get<T = unknown>(path: string, options?: RequestOptions): Promise<T> {
     return this.request<T>('GET', path, options);
@@ -91,7 +91,7 @@ export class HttpClient {
     return this.request<T>('DELETE', path, options);
   }
 
-  // --- Единая точка входа ---
+  
 
   protected async request<T = unknown, D = unknown>(
     method: string,

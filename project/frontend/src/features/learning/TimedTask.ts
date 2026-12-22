@@ -3,7 +3,7 @@ export interface TaskIdentity {
   position: number
 }
 
-/** Adds durable timing to a task without changing the task payload. */
+
 export class TimedTask<T extends TaskIdentity> {
   readonly task: T
   private fallbackStart: number | null = null
@@ -39,7 +39,7 @@ export class TimedTask<T extends TaskIdentity> {
   }
 
   complete(): void {
-    try { window.localStorage.removeItem(this.storageKey) } catch { /* storage can be disabled */ }
+    try { window.localStorage.removeItem(this.storageKey) } catch {  }
     this.fallbackStart = null
   }
 }

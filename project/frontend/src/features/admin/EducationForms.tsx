@@ -1,4 +1,4 @@
-/* eslint-disable react-refresh/only-export-components -- Shared fields and form parsing */
+
 import type { ReactNode } from 'react'
 import { Alert, Button, Input } from '../../components/ui'
 import { useMutation } from '../../hooks/useResource'

@@ -154,7 +154,7 @@ pub async fn list(
 ) -> sqlx::Result<crate::common::pagination::Page<crate::models::user::AdminUser>> {
     let mut tx = pool.begin().await?;
     let id = search.parse::<u64>().ok();
-    // LOCATE treats % and _ as literal search characters.
+
     let filter = "WHERE ? = '' OR user_id = ? OR LOCATE(?, username) > 0 OR LOCATE(?, email) > 0";
     let count_sql = format!("SELECT COUNT(*) FROM users {filter}");
     let list_sql = format!(

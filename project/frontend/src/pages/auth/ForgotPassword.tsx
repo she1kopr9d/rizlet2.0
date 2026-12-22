@@ -20,7 +20,7 @@ export default function ForgotPasswordPage() {
   const [error, setError] = useState<string | null>(null)
   const [sent, setSent] = useState(false)
 
-  // ——— Валидация ———
+  
   const emailError = !touched
     ? undefined
     : !email
@@ -47,7 +47,7 @@ export default function ForgotPasswordPage() {
     }
   }
 
-  // ——— Состояние «письмо отправлено» ———
+  
   if (sent) {
     return (
       <main className={s.page}>
@@ -98,7 +98,7 @@ export default function ForgotPasswordPage() {
     )
   }
 
-  // ——— Форма ———
+  
   return (
     <main className={s.page}>
       <div className={s.card}>

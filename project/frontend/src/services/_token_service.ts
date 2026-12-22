@@ -111,7 +111,7 @@ function remember_location(path?: string): void {
   try {
     sessionStorage.setItem(RETURN_TO_KEY, JSON.stringify(record));
   } catch {
-    // Без sessionStorage после входа откроется главная страница.
+    
     return;
   }
 }
@@ -126,7 +126,7 @@ function go_to_remembered_location(fallback = '/'): boolean {
   try {
     sessionStorage.removeItem(RETURN_TO_KEY);
   } catch {
-    // Ошибка очистки хранилища не должна прерывать переход.
+    
   }
   const target = raw ? parse_return_to(raw) : null;
   const destination = target ?? fallback;
@@ -164,7 +164,7 @@ export async function get_auth_client(): Promise<HttpClient>{
         return go_to_login();
     }
     const refreshToken = localStorageAdapter.getItem(env.REFRESH_TOKEN) ?? '';
-    // Several page requests can need the same token rotation.
+    
     refreshing ??= refresh_api({ refresh_token: refreshToken })
         .then(_update_tokens)
         .finally(() => { refreshing = undefined; });
@@ -199,7 +199,7 @@ export async function logout() {
         try {
             await logout_api({ refresh_token: refreshToken });
         } catch {
-            // Даже если сервер недоступен, завершаем локальную сессию.
+            
         }
     }
     clear_tokens();

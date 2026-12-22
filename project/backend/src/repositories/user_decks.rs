@@ -260,7 +260,7 @@ pub async fn fork(db: &MySqlPool, user: u64, id: u64) -> sqlx::Result<u64> {
         .bind(id)
         .execute(&mut *tx)
         .await?;
-    // Copy cards and block ordering explicitly so generated asset ids map deterministically.
+
     let rows = sqlx::query_as::<_, DeckBlockCopy>(
         "SELECT c.position AS card_position, b.position AS block_position,
             a.kind, a.body, a.file_uri, a.mime_type, a.file_data, b.mode, b.base_weight
@@ -498,14 +498,10 @@ async fn delete_deck_contents(tx: &mut Transaction<'_, MySql>, id: u64) -> sqlx:
             .bind(id)
             .fetch_all(&mut **tx)
             .await?;
-    // Keep user copies when their source dictionary is removed.
     sqlx::query("UPDATE decks SET parent_deck_id=NULL WHERE parent_deck_id=?")
         .bind(id)
         .execute(&mut **tx)
         .await?;
-
-    // A learning module may combine several dictionaries. Remove its learning
-    // history and lesson structure before detaching the deleted dictionary.
     sqlx::query("DELETE a FROM answers a JOIN study_sessions ss USING(session_id) JOIN lessons l ON l.lesson_id=ss.lesson_id JOIN module_decks md ON md.module_id=l.module_id WHERE md.deck_id=?")
         .bind(id).execute(&mut **tx).await?;
     sqlx::query("DELETE a FROM answers a JOIN study_sessions ss USING(session_id) JOIN exams e ON e.module_id=ss.exam_module_id JOIN module_decks md ON md.module_id=e.module_id WHERE md.deck_id=?")
@@ -536,8 +532,6 @@ async fn delete_deck_contents(tx: &mut Transaction<'_, MySql>, id: u64) -> sqlx:
             .execute(&mut **tx)
             .await?;
     }
-
-    // Also remove legacy review history and progress tied to the dictionary's blocks.
     sqlx::query("DELETE a FROM answers a JOIN blocks b USING(block_id) JOIN cards c USING(card_id) WHERE c.deck_id=?")
         .bind(id).execute(&mut **tx).await?;
     sqlx::query("DELETE p FROM block_progress p JOIN blocks b USING(block_id) JOIN cards c USING(card_id) WHERE c.deck_id=?")

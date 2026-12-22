@@ -110,7 +110,6 @@ pub async fn list_roles(
     let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM roles")
         .fetch_one(&mut *tx)
         .await?;
-    // Page roles before the join so every role keeps its complete permission list.
     let rows = sqlx::query_as::<_, (u64, String, Option<String>)>(
         "SELECT r.role_id, r.name, p.code
          FROM (SELECT role_id, name FROM roles ORDER BY role_id LIMIT ? OFFSET ?) r

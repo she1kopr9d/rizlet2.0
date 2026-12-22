@@ -1,4 +1,4 @@
-/* eslint-disable react-refresh/only-export-components -- useToast — публичный хук библиотеки */
+
 import {
   createContext,
   useCallback,
@@ -15,7 +15,7 @@ import { AlertCircle, Check, CheckCircle2, Info, X } from 'lucide-react'
 import { cn, initials } from '../../lib/format'
 import s from './ui.module.css'
 
-/* ——— Загрузка ——— */
+
 
 export function Loader({ size = 16, className }: { size?: number; className?: string }) {
   return (
@@ -62,7 +62,7 @@ export function Skeleton({
   )
 }
 
-/* ——— Значки и статусы ——— */
+
 
 export type BadgeTone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger' | 'outline'
 
@@ -174,7 +174,7 @@ export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className={s.kbd}>{children}</kbd>
 }
 
-/* ——— Прогресс ——— */
+
 
 export function ProgressBar({
   value,
@@ -247,7 +247,7 @@ export function ProgressRing({
   )
 }
 
-/* ——— Пустое состояние и сообщения ——— */
+
 
 export function EmptyState({
   icon,
@@ -306,7 +306,7 @@ export function Alert({
   )
 }
 
-/* ——— Тосты ——— */
+
 
 type ToastTone = 'info' | 'success' | 'danger' | 'warning'
 interface ToastItem {
@@ -393,7 +393,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   )
 }
 
-/* ——— Показатель ——— */
+
 
 export function Stat({
   label,

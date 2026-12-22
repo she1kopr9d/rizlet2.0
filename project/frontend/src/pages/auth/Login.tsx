@@ -1,4 +1,4 @@
-// src/pages/auth/Login.tsx
+
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { Lock, User } from 'lucide-react'

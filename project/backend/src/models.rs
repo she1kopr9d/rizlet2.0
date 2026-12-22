@@ -1,5 +1,3 @@
-//! Rows and read projections returned by repositories.
-
 pub mod content;
 pub mod learning;
 pub mod permission;

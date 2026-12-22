@@ -23,7 +23,7 @@ export interface ApiFailure {
 
 export type PageLoader<T> = (params: PaginationParams, signal?: AbortSignal) => Promise<PaginatedResponse<T>>;
 
-// Selectors need the complete catalogue, even when it spans several pages.
+
 export async function collectPages<T>(load: PageLoader<T>, signal: AbortSignal) {
   const items: T[] = [];
   for (let page = 1; ; page++) {

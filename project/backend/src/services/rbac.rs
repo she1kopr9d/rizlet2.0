@@ -222,7 +222,6 @@ pub async fn list_user_roles(
     state: &AppState,
     user_id: u64,
 ) -> Result<Vec<(u64, String)>, ServiceError> {
-    // Проверим, что пользователь существует (иначе 404)
     user_repo::find_by_id(&state.db, user_id)
         .await?
         .ok_or(ServiceError::NotFound)?;

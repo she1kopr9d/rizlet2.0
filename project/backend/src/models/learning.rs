@@ -3,7 +3,6 @@ use rust_decimal::Decimal;
 use serde::Serialize;
 use sqlx::FromRow;
 
-/// Read projection for `modules`.
 #[derive(Debug, FromRow)]
 pub struct Module {
     pub module_id: u64,
@@ -15,14 +14,12 @@ pub struct Module {
     pub iterations: u32,
 }
 
-/// Read projection for `module_decks`.
 #[derive(Debug, FromRow)]
 pub struct ModuleDeck {
     pub module_id: u64,
     pub deck_id: u64,
 }
 
-/// Read projection for `lessons`.
 #[derive(Debug, FromRow)]
 pub struct Lesson {
     pub lesson_id: u64,
@@ -30,14 +27,12 @@ pub struct Lesson {
     pub position: u32,
 }
 
-/// Read projection for `exams`.
 #[derive(Debug, FromRow)]
 pub struct Exam {
     pub module_id: u64,
     pub pass_threshold: Decimal,
 }
 
-/// Read projection for `lesson_tasks`.
 #[derive(Debug, FromRow)]
 pub struct LessonTask {
     pub lesson_id: u64,
@@ -45,7 +40,6 @@ pub struct LessonTask {
     pub block_id: u64,
 }
 
-/// Read projection for `study_sessions`.
 #[derive(Debug, FromRow)]
 pub struct StudySession {
     pub session_id: u64,
@@ -57,7 +51,6 @@ pub struct StudySession {
     pub passed: Option<bool>,
 }
 
-/// Read projection for `answers`.
 #[derive(Debug, FromRow)]
 pub struct Answer {
     pub session_id: u64,
@@ -71,7 +64,6 @@ pub struct Answer {
     pub answered_at: DateTime<Utc>,
 }
 
-/// Read projection for `user_stats`.
 #[derive(Debug, FromRow)]
 pub struct UserStats {
     pub user_id: u64,
@@ -83,7 +75,6 @@ pub struct UserStats {
     pub last_activity_date: Option<NaiveDate>,
 }
 
-/// Read projection for `learning_settings`.
 #[derive(Debug, FromRow)]
 pub struct LearningSettings {
     pub user_id: u64,
@@ -93,7 +84,6 @@ pub struct LearningSettings {
     pub pass_threshold: Decimal,
 }
 
-/// Read projection for `block_progress`.
 #[derive(Debug, FromRow)]
 pub struct BlockProgress {
     pub user_id: u64,
@@ -387,8 +377,6 @@ pub struct ExerciseDefinition {
     pub exercise_type: ExerciseType,
     pub verification: VerificationStrategy,
 }
-
-/// Creates the matching question format and server-side answer strategy.
 pub struct ExerciseFactory;
 
 impl ExerciseFactory {

@@ -166,7 +166,7 @@ fn started_module_keeps_preview_fields_at_top_level() {
 async fn mysql_pagination() {
     use crate::repositories::rbac_repo::{list_permissions, list_roles};
     let url = std::env::var("RIZLET_TEST_DATABASE_URL").unwrap();
-    // Temporary tables are scoped to one connection and vanish on close.
+
     let pool = sqlx::mysql::MySqlPoolOptions::new()
         .max_connections(1)
         .connect(&url)
@@ -898,7 +898,6 @@ async fn check_registration(state: &crate::state::AppState) {
         repositories::{rbac_repo, user_repo},
         services::auth,
     };
-    // The test mailer renders both messages without sending them to SMTP.
     let email = "registration@example.org";
     auth::register(state, "new_user", email, "test-password", true)
         .await

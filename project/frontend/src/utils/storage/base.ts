@@ -37,7 +37,7 @@ export class Cache {
                 return parsed as CacheEnvelope<T>;
             }
         } catch {
-            // ignore
+            
         }
         return null;
     }

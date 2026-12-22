@@ -69,7 +69,6 @@ pub fn error_response(
         .into_response()
 }
 
-// Axum returns plain text for extractor rejections and unmatched routes.
 pub async fn normalize_rejection(response: Response) -> Response {
     use axum::http::header;
     let status = response.status();

@@ -1,4 +1,4 @@
-// src/pages/auth/VerifyEmailPage.tsx
+
 import { useEffect, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
@@ -11,7 +11,7 @@ export default function VerifyEmailPage() {
   const navigate = useNavigate()
   const token = params.get('token')
 
-  // защита от двойного запуска в StrictMode (dev) — токен одноразовый
+  
   const started = useRef(false)
 
   useEffect(() => {

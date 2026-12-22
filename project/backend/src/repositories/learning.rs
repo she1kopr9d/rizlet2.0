@@ -182,13 +182,10 @@ pub async fn record_lesson_answer(
         legacy_exercises,
     } = answer;
     let mut tx = db.begin().await?;
-    // Serialize creation of the first session and completion of the lesson.
     sqlx::query("SELECT lesson_id FROM lessons WHERE lesson_id=? FOR UPDATE")
         .bind(lesson_id)
         .fetch_one(&mut *tx)
         .await?;
-    // Older/imported modules can predate initialization of per-user progress.
-    // Ensure the row exists before updating it and reading the resulting state.
     sqlx::query(
         "INSERT IGNORE INTO block_progress(user_id,block_id,current_weight)
         SELECT ?,block_id,base_weight FROM blocks WHERE block_id=?",
@@ -840,8 +837,6 @@ pub async fn complete_lesson(
     if blocked {
         return Ok(None);
     }
-
-    // Return the previous result if the client retries after a successful completion.
     let session: Option<(u64, bool)> = sqlx::query_as(
         "SELECT session_id, finished_at IS NOT NULL FROM study_sessions
         WHERE user_id=? AND lesson_id=? ORDER BY finished_at IS NULL DESC, session_id DESC LIMIT 1 FOR UPDATE",
@@ -973,7 +968,6 @@ pub async fn create_module(
         meanings,
         lesson_sizes,
     } = module;
-    // Serializes module position allocation for this learner.
     sqlx::query("SELECT user_id FROM users WHERE user_id=? FOR UPDATE")
         .bind(user_id)
         .fetch_one(&mut **tx)

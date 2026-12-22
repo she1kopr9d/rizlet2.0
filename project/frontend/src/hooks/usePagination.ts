@@ -6,7 +6,7 @@ export function usePagination<T>(load: PageLoader<T>, perPage = 20) {
   const [page, setPage] = useState(1);
   const request = useCallback(async (signal: AbortSignal) => {
     const result = await load({ page, per_page: perPage }, signal);
-    // Deleting the final row can remove the current page.
+    
     const last = Math.max(1, result.meta.total_pages);
     if (!signal.aborted && page > last) setPage(last);
     return result;
