@@ -1,3 +1,7 @@
+import { PageControls } from '../components/ui/PageControls'
+import { usePagination } from '../hooks/usePagination'
+import type { PageLoader } from '../api/contracts'
+import { useCallback } from 'react'
 import { deckDirection } from '../lib/deck-languages'
 import { useEffect, useRef, useState } from 'react'
 import { BookOpen, CalendarDays, Camera, Flame } from 'lucide-react'
@@ -7,6 +11,7 @@ import {
     avatarUrl,
     changeAvatar,
     loadProfile,
+    listProfileDecks,
     loadProfileActivity,
     type ActivityDay,
     type PublicDeck,
@@ -16,7 +21,7 @@ import s from './ProfilePage.module.css'
 
 type State =
     | { kind: 'loading' }
-    | { kind: 'success'; profile: PublicProfile; decks: PublicDeck[] }
+    | { kind: 'success'; profile: PublicProfile }
     | { kind: 'not_found' }
     | { kind: 'error'; message: string }
 
@@ -33,8 +38,8 @@ export default function ProfilePage({ username }: { username?: string }) {
         let alive = true
         async function load() {
             try {
-                const { profile, decks } = await loadProfile(username)
-                if (alive) setState({ kind: 'success', profile, decks })
+                const profile = await loadProfile(username)
+                if (alive) setState({ kind: 'success', profile })
                 try {
                     const summary = await loadProfileActivity(username)
                     if (alive) {
@@ -200,53 +205,11 @@ export default function ProfilePage({ username }: { username?: string }) {
                             <h2>{ownProfile ? 'Мои словари' : 'Словари пользователя'}</h2>
                             <span className={s.count}>{profile.public_deck_count}</span>
                         </div>
-                        {state.decks.length ? (
-                            <div className={s.deckGrid}>
-                                {state.decks.map((deck) => (
-                                    <Link
-                                        className={s.deckCard}
-                                        key={deck.deck_id}
-                                        to={`/decks/${deck.deck_id}`}
-                                    >
-                                        <span className={s.deckLanguages}>
-                                            {deckDirection(deck)}
-                                        </span>
-                                        <h3>{deck.title}</h3>
-                                        <span className={s.deckMeta}>
-                                            <BookOpen size={14} />
-                                            {deck.card_count} карточек
-                                        </span>
-                                        {deck.tags && (
-                                            <div className={s.tags}>
-                                                {deck.tags
-                                                    .split(', ')
-                                                    .slice(0, 3)
-                                                    .map((tag) => (
-                                                        <span key={tag}>#{tag}</span>
-                                                    ))}
-                                            </div>
-                                        )}
-                                    </Link>
-                                ))}
-                            </div>
-                        ) : (
-                            <div className={s.empty}>
-                                <div className={s.emptyIcon}>
-                                    <BookOpen size={21} />
-                                </div>
-                                <h3>Публичных словарей пока нет</h3>
-                                <p>
-                                    {ownProfile
-                                        ? 'Опубликуйте словарь, чтобы он появился в профиле.'
-                                        : 'Автор пока не поделился словарями.'}
-                                </p>
-                                {ownProfile && (
-                                    <Link to="/decks/mine">
-                                        Открыть мои словари <span>→</span>
-                                    </Link>
-                                )}
-                            </div>
-                        )}
+                        <ProfileDecks
+                            key={profile.username}
+                            username={profile.username}
+                            ownProfile={ownProfile}
+                        />
                     </section>
                 </div>
                 <aside className={s.profileAside}>
@@ -393,5 +356,67 @@ function ActivityHeatmap({ days }: { days: ActivityDay[] }) {
                 </div>
             </div>
         </section>
+    )
+}
+
+function ProfileDecks({ username, ownProfile }: { username: string; ownProfile: boolean }) {
+    const decks = usePagination(
+        useCallback<PageLoader<PublicDeck>>(
+            (params, signal) => listProfileDecks(username, params, signal),
+            [username],
+        ),
+        8,
+    )
+    if (decks.loading) return <p>Загрузка словарей…</p>
+    if (decks.error) return <button onClick={decks.reload}>{decks.error} · Повторить</button>
+    return (
+        <>
+            {decks.data.length ? (
+                <div className={s.deckGrid}>
+                    {decks.data.map((deck) => (
+                        <Link
+                            className={s.deckCard}
+                            key={deck.deck_id}
+                            to={`/decks/${deck.deck_id}`}
+                        >
+                            <span className={s.deckLanguages}>{deckDirection(deck)}</span>
+                            <h3>{deck.title}</h3>
+                            <span className={s.deckMeta}>
+                                <BookOpen size={14} />
+                                {deck.card_count} карточек
+                            </span>
+                            {deck.tags && (
+                                <div className={s.tags}>
+                                    {deck.tags
+                                        .split(', ')
+                                        .slice(0, 3)
+                                        .map((tag) => (
+                                            <span key={tag}>#{tag}</span>
+                                        ))}
+                                </div>
+                            )}
+                        </Link>
+                    ))}
+                </div>
+            ) : (
+                <div className={s.empty}>
+                    <div className={s.emptyIcon}>
+                        <BookOpen size={21} />
+                    </div>
+                    <h3>Публичных словарей пока нет</h3>
+                    <p>
+                        {ownProfile
+                            ? 'Опубликуйте словарь, чтобы он появился в профиле.'
+                            : 'Автор пока не поделился словарями.'}
+                    </p>
+                    {ownProfile && (
+                        <Link to="/decks/mine">
+                            Открыть мои словари <span>→</span>
+                        </Link>
+                    )}
+                </div>
+            )}
+            <PageControls meta={decks.meta} onChange={decks.setPage} />
+        </>
     )
 }

@@ -1,7 +1,7 @@
 use crate::models::learning::{
     ExerciseType, LearnerChoice, LearnerLesson, LearnerLessonSummary, LearnerModule,
-    LearnerModuleLesson, LearningHistory, LearningHistoryAnswer, LearningHistorySession,
-    LessonAnswer, LessonAnswerHistory, LessonPreview, LessonPreviewWord, LessonResult, NewModule,
+    LearningHistory, LearningHistoryAnswer, LearningHistorySession, LessonAnswer,
+    LessonAnswerHistory, LessonPreview, LessonPreviewWord, LessonResult, ModuleProgress, NewModule,
     VerificationStrategy,
 };
 use crate::utils::exercises::{ExerciseFactory, choices_for};
@@ -299,13 +299,36 @@ pub async fn learner_module(
     db: &sqlx::MySqlPool,
     user_id: u64,
     module_id: u64,
+    page: crate::common::pagination::Pagination,
 ) -> sqlx::Result<LearnerModule> {
+    let mut tx = db.begin().await?;
     let title: String =
         sqlx::query_scalar("SELECT title FROM modules WHERE module_id=? AND user_id=?")
             .bind(module_id)
             .bind(user_id)
-            .fetch_one(db)
+            .fetch_one(&mut *tx)
             .await?;
+    let (total, completed_lessons): (i64, i64) = sqlx::query_as(
+        "SELECT COUNT(*),COUNT(c.lesson_id) FROM lessons l
+         LEFT JOIN lesson_completions c ON c.lesson_id=l.lesson_id AND c.user_id=?
+         WHERE l.module_id=?",
+    )
+    .bind(user_id)
+    .bind(module_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    let next_lesson = sqlx::query_as::<_, LearnerLessonSummary>(
+        "SELECT l.lesson_id,l.position,
+            (SELECT COUNT(*) FROM lesson_tasks t WHERE t.lesson_id=l.lesson_id) AS task_count,
+            FALSE AS completed, TRUE AS is_available
+         FROM lessons l WHERE l.module_id=? AND NOT EXISTS(
+            SELECT 1 FROM lesson_completions c WHERE c.user_id=? AND c.lesson_id=l.lesson_id)
+         ORDER BY l.position,l.lesson_id LIMIT 1",
+    )
+    .bind(module_id)
+    .bind(user_id)
+    .fetch_optional(&mut *tx)
+    .await?;
     let lessons = sqlx::query_as::<_, LearnerLessonSummary>(
         "SELECT l.lesson_id, l.position, COUNT(t.position) AS task_count, EXISTS(SELECT 1
             FROM lesson_completions c
@@ -327,12 +350,18 @@ pub async fn learner_module(
         LEFT JOIN lesson_tasks t USING(lesson_id)
         WHERE l.module_id=?
         GROUP BY l.lesson_id, l.position, m.user_id, m.module_id
-        ORDER BY l.position",
+        ORDER BY l.position,l.lesson_id LIMIT ? OFFSET ?",
     )
     .bind(module_id)
-    .fetch_all(db)
+    .bind(page.limit())
+    .bind(page.offset())
+    .fetch_all(&mut *tx)
     .await?;
+    tx.commit().await?;
     Ok(LearnerModule {
+        lessons_meta: page.meta(total as u64),
+        completed_lessons,
+        next_lesson,
         module_id,
         title,
         lessons,
@@ -342,69 +371,32 @@ pub async fn learner_module(
 pub async fn learner_modules(
     db: &sqlx::MySqlPool,
     user_id: u64,
-) -> sqlx::Result<Vec<LearnerModule>> {
-    let rows = sqlx::query_as::<_, LearnerModuleLesson>(
-        "SELECT m.module_id, m.title, l.lesson_id, l.position, COUNT(t.position) AS task_count, EXISTS(SELECT 1
-            FROM lesson_completions c
-            WHERE c.user_id=m.user_id
-                AND c.lesson_id=l.lesson_id) AS completed, (EXISTS(SELECT 1
-                FROM lesson_completions c
-                WHERE c.user_id=m.user_id
-                    AND c.lesson_id=l.lesson_id)
-                OR NOT EXISTS(SELECT 1
-                FROM lessons previous
-                WHERE previous.module_id=m.module_id
-                    AND previous.position<l.position
-                    AND NOT EXISTS(SELECT 1
-                    FROM lesson_completions done
-                    WHERE done.user_id=m.user_id
-                        AND done.lesson_id=previous.lesson_id))) AS is_available
-        FROM modules m
-        LEFT JOIN lessons l USING(module_id)
-        LEFT JOIN lesson_tasks t USING(lesson_id)
-        WHERE m.user_id=?
-        GROUP BY m.module_id, m.title, m.position, l.lesson_id, l.position, m.user_id
-        ORDER BY m.position, l.position",
-    )
+    page: crate::common::pagination::Pagination,
+) -> sqlx::Result<crate::common::pagination::Page<ModuleProgress>> {
+    let mut tx = db.begin().await?;
+    let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM modules WHERE user_id=?")
         .bind(user_id)
-        .fetch_all(db)
+        .fetch_one(&mut *tx)
         .await?;
-    let mut modules: Vec<LearnerModule> = Vec::new();
-    for LearnerModuleLesson {
-        module_id,
-        title,
-        lesson_id,
-        position,
-        task_count,
-        completed,
-        is_available,
-    } in rows
-    {
-        if modules
-            .last()
-            .is_none_or(|module| module.module_id != module_id)
-        {
-            modules.push(LearnerModule {
-                module_id,
-                title,
-                lessons: Vec::new(),
-            });
-        }
-        if let (Some(lesson_id), Some(position)) = (lesson_id, position) {
-            modules
-                .last_mut()
-                .expect("module inserted above")
-                .lessons
-                .push(LearnerLessonSummary {
-                    lesson_id,
-                    position,
-                    task_count: task_count.unwrap_or_default(),
-                    completed: completed.unwrap_or(false),
-                    is_available: is_available.unwrap_or(false),
-                });
-        }
-    }
-    Ok(modules)
+
+    let modules = sqlx::query_as::<_, ModuleProgress>(
+        "SELECT m.module_id,m.title,COUNT(l.lesson_id) lesson_count,
+            COUNT(c.lesson_id) completed_lessons,
+            MIN(CASE WHEN c.lesson_id IS NULL THEN l.position END) next_position
+         FROM (SELECT module_id,title,position,user_id FROM modules
+            WHERE user_id=? ORDER BY position,module_id LIMIT ? OFFSET ?) m
+         LEFT JOIN lessons l USING(module_id)
+         LEFT JOIN lesson_completions c ON c.lesson_id=l.lesson_id AND c.user_id=m.user_id
+         GROUP BY m.module_id,m.title,m.position
+         ORDER BY m.position,m.module_id",
+    )
+    .bind(user_id)
+    .bind(page.limit())
+    .bind(page.offset())
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(page.finish(modules, total as u64))
 }
 
 pub async fn learner_lesson(
@@ -547,6 +539,7 @@ pub async fn lesson_preview(
     db: &sqlx::MySqlPool,
     user_id: u64,
     lesson_id: u64,
+    page: crate::common::pagination::Pagination,
 ) -> sqlx::Result<LessonPreview> {
     let (module_id, module_title, position, lesson_count, source_code, target_code): (
         u64,
@@ -582,9 +575,7 @@ pub async fn lesson_preview(
     .bind(user_id)
     .fetch_one(db)
     .await?;
-    let words: Vec<LessonPreviewWord> = sqlx::query_as(
-        "SELECT source_asset.body AS term, target_asset.body AS translation
-        FROM lesson_tasks lt
+    let filter = "FROM lesson_tasks lt
         JOIN blocks target_block ON target_block.block_id=lt.block_id
             AND target_block.position=2
         JOIN blocks source_block ON source_block.card_id=target_block.card_id
@@ -593,13 +584,24 @@ pub async fn lesson_preview(
         JOIN assets target_asset ON target_asset.asset_id=target_block.asset_id
         WHERE lt.lesson_id=?
             AND source_asset.kind='TEXT'
-            AND target_asset.kind='TEXT'
-        ORDER BY lt.position",
-    )
+            AND target_asset.kind='TEXT'";
+    let mut tx = db.begin().await?;
+    let total: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) {filter}"))
+        .bind(lesson_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    let words: Vec<LessonPreviewWord> = sqlx::query_as(&format!(
+        "SELECT source_asset.body AS term,target_asset.body AS translation
+        {filter} ORDER BY lt.position LIMIT ? OFFSET ?"
+    ))
     .bind(lesson_id)
-    .fetch_all(db)
+    .bind(page.limit())
+    .bind(page.offset())
+    .fetch_all(&mut *tx)
     .await?;
+    tx.commit().await?;
     Ok(LessonPreview {
+        words_meta: page.meta(total as u64),
         module_id,
         module_title,
         lesson_id,
@@ -615,6 +617,8 @@ pub async fn module_history(
     db: &sqlx::MySqlPool,
     user_id: u64,
     module_id: u64,
+    sessions_page: crate::common::pagination::Pagination,
+    exam_attempts_page: crate::common::pagination::Pagination,
 ) -> sqlx::Result<LearningHistory> {
     let _: u64 =
         sqlx::query_scalar("SELECT module_id FROM modules WHERE module_id=? AND user_id=?")
@@ -622,6 +626,21 @@ pub async fn module_history(
             .bind(user_id)
             .fetch_one(db)
             .await?;
+    let session_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM study_sessions s JOIN lessons l USING(lesson_id)
+         WHERE s.user_id=? AND l.module_id=?",
+    )
+    .bind(user_id)
+    .bind(module_id)
+    .fetch_one(db)
+    .await?;
+    let exam_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM study_sessions WHERE user_id=? AND exam_module_id=? AND finished_at IS NOT NULL",
+    )
+    .bind(user_id)
+    .bind(module_id)
+    .fetch_one(db)
+    .await?;
     let sessions: Vec<(
         u64,
         u64,
@@ -635,10 +654,12 @@ pub async fn module_history(
         JOIN lessons l USING(lesson_id)
         WHERE s.user_id=?
             AND l.module_id=?
-        ORDER BY s.started_at DESC, s.session_id DESC",
+        ORDER BY s.started_at DESC, s.session_id DESC LIMIT ? OFFSET ?",
     )
     .bind(user_id)
     .bind(module_id)
+    .bind(sessions_page.limit())
+    .bind(sessions_page.offset())
     .fetch_all(db)
     .await?;
     let mut result = Vec::with_capacity(sessions.len());
@@ -713,9 +734,17 @@ pub async fn module_history(
         });
     }
     Ok(LearningHistory {
+        sessions_meta: sessions_page.meta(session_count as u64),
+        exam_attempts_meta: exam_attempts_page.meta(exam_count as u64),
         module_id,
         sessions: result,
-        exam_attempts: crate::repositories::exams::history(db, user_id, module_id).await?,
+        exam_attempts: crate::repositories::exams::history(
+            db,
+            user_id,
+            module_id,
+            exam_attempts_page,
+        )
+        .await?,
     })
 }
 

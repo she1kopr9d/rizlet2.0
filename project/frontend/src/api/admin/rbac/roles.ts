@@ -6,7 +6,7 @@ import type {
     CreateRolePayload,
     RenameRolePayload,
     RoleResponse,
-    UserRolesResponse,
+    RoleBrief,
 } from './types'
 
 const path = '/admin/roles'
@@ -39,8 +39,17 @@ export const roleApi = {
             path + '/' + id + '/permissions/' + encodeURIComponent(code),
         )
     },
-    async forUser(id: number, signal: AbortSignal) {
-        return (await get_auth_client()).get<UserRolesResponse>(userPath(id), { signal })
+    async forUser(
+        id: number,
+        available: boolean,
+        params: import('../../contracts').PaginationParams,
+        signal?: AbortSignal,
+    ) {
+        return (await get_auth_client()).getPage<RoleBrief>(
+            userPath(id),
+            { ...params, available },
+            signal,
+        )
     },
     async assign(id: number, payload: AssignUserRolePayload) {
         await (await get_auth_client()).post<void>(userPath(id), payload)

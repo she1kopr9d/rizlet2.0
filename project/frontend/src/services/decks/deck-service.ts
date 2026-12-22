@@ -1,6 +1,6 @@
 import type { PaginationParams } from '../../api/contracts'
-import { detail, list } from '../../api/decks'
-import type { Card, Deck } from './types'
+import { list } from '../../api/decks'
+export { loadWords, type WordRow } from '../../api/decks'
 
 export {
     catalog,
@@ -30,15 +30,6 @@ export function browse(filters: BrowseFilters, pagination: PaginationParams, sig
     return list('/decks/browse', { ...pagination, ...filters }, signal)
 }
 
-type WordRow = Card & { deck: Deck }
-export async function loadWords(signal: AbortSignal): Promise<WordRow[]> {
-    const firstPage = await listMine({ page: 1, per_page: 100 }, signal)
-    const pages = await Promise.all(
-        Array.from({ length: Math.max(0, firstPage.meta.total_pages - 1) }, (_, index) =>
-            listMine({ page: index + 2, per_page: 100 }, signal),
-        ),
-    )
-    const decks = [firstPage, ...pages].flatMap((page) => page.data)
-    const details = await Promise.all(decks.map((deck) => detail(deck.deck_id, signal)))
-    return details.flatMap(({ deck, cards }) => cards.map((card) => ({ ...card, deck })))
+export function listAvailable(params: PaginationParams, signal?: AbortSignal) {
+    return list('/decks/mine', { ...params, available: 'true' }, signal)
 }

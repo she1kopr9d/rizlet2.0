@@ -69,8 +69,10 @@ pub async fn list_roles(
 pub async fn list_permissions(
     state: &AppState,
     pagination: Pagination,
+    role_id: Option<u64>,
+    available: bool,
 ) -> Result<Page<Permission>, ServiceError> {
-    Ok(rbac_repo::list_permissions(&state.db, pagination).await?)
+    Ok(rbac_repo::list_permissions(&state.db, pagination, role_id, available).await?)
 }
 
 pub async fn get_role(state: &AppState, id: u64) -> Result<RoleWithPermissions, ServiceError> {
@@ -221,12 +223,14 @@ pub async fn remove_role_permission(
 pub async fn list_user_roles(
     state: &AppState,
     user_id: u64,
-) -> Result<Vec<(u64, String)>, ServiceError> {
+    page: Pagination,
+    available: bool,
+) -> Result<Page<(u64, String)>, ServiceError> {
     user_repo::find_by_id(&state.db, user_id)
         .await?
         .ok_or(ServiceError::NotFound)?;
 
-    let roles = rbac_repo::load_user_roles_brief(&state.db, user_id).await?;
+    let roles = rbac_repo::load_user_roles_brief(&state.db, user_id, page, available).await?;
 
     Ok(roles)
 }

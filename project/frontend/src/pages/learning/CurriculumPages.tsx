@@ -1,3 +1,5 @@
+import { PagedList } from '../../components/ui/PagedList'
+import { PageControls } from '../../components/ui/PageControls'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
@@ -36,7 +38,11 @@ function speak(text: string, languageCode: string) {
 export function ModuleCurriculumPage() {
     const { id = '0' } = useParams()
     const moduleId = Number(id)
-    const load = useCallback((signal: AbortSignal) => learning.module(moduleId, signal), [moduleId])
+    const [page, setPage] = useState(1)
+    const load = useCallback(
+        (signal: AbortSignal) => learning.module(moduleId, page, signal),
+        [moduleId, page],
+    )
     const data = useResource(load)
     if (data.loading)
         return (
@@ -54,8 +60,8 @@ export function ModuleCurriculumPage() {
             </main>
         )
     const module = data.data!
-    const nextLesson = module.lessons.find((lesson) => !lesson.completed && lesson.is_available)
-    const completedLessons = module.lessons.filter((lesson) => lesson.completed).length
+    const nextLesson = module.next_lesson
+    const completedLessons = module.completed_lessons
     return (
         <main className={s.page}>
             <Link className={s.back} to="/progress">
@@ -66,7 +72,7 @@ export function ModuleCurriculumPage() {
                     <span className={s.eyebrow}>УЧЕБНЫЙ МАРШРУТ</span>
                     <h1>{module.title}</h1>
                     <p>
-                        {completedLessons} из {module.lessons.length} уроков завершено
+                        {completedLessons} из {module.lessons_meta.total} уроков завершено
                     </p>
                 </div>
                 <span className={s.headerIcon}>
@@ -80,7 +86,7 @@ export function ModuleCurriculumPage() {
                         <h2 className={s.nextLessonTitle}>Урок {nextLesson.position}</h2>
                         <p className={s.nextLessonMeta}>
                             {nextLesson.task_count} заданий ·{' '}
-                            {module.lessons.length - nextLesson.position + 1} уроков осталось
+                            {module.lessons_meta.total - nextLesson.position + 1} уроков осталось
                         </p>
                     </div>
                     <Link
@@ -90,7 +96,7 @@ export function ModuleCurriculumPage() {
                         Посмотреть слова <ArrowRight size={17} />
                     </Link>
                 </section>
-            ) : module.lessons.length ? (
+            ) : module.lessons_meta.total ? (
                 <section className={s.panel}>
                     <Alert tone="success" title="Учебный план пройден">
                         Все уроки завершены. Можно проверить готовность смыслов и перейти к
@@ -107,7 +113,7 @@ export function ModuleCurriculumPage() {
                     description="Проверьте состав словаря и создайте учебный модуль заново."
                 />
             )}
-            {!!module.lessons.length && (
+            {!!module.lessons_meta.total && (
                 <section className={s.roadSection}>
                     <div className={s.roadHeading}>
                         <div>
@@ -115,69 +121,72 @@ export function ModuleCurriculumPage() {
                             <p>Уроки открываются по очереди после завершения предыдущего.</p>
                         </div>
                         <span>
-                            {completedLessons}/{module.lessons.length}
+                            {completedLessons}/{module.lessons_meta.total}
                         </span>
                     </div>
-                    <ol className={s.lessonRoad}>
-                        {module.lessons.map((lesson) => {
-                            const accessible = lesson.completed || lesson.is_available
-                            const card = (
-                                <>
-                                    <span className={s.roadLessonLabel}>
-                                        УРОК {lesson.position}
-                                    </span>
-                                    <strong>
-                                        {lesson.completed
-                                            ? 'Пройдено'
-                                            : lesson.is_available
-                                              ? 'Готов к старту'
-                                              : 'Пока закрыт'}
-                                    </strong>
-                                    <small>{lesson.task_count} заданий</small>
-                                </>
-                            )
-                            return (
-                                <li
-                                    key={lesson.lesson_id}
-                                    className={`${s.lessonRoadRow} ${lesson.position % 2 ? s.lessonRoadLeft : s.lessonRoadRight}`}
-                                >
-                                    <span
-                                        className={`${s.lessonRoadNode} ${lesson.completed ? s.lessonRoadNodeDone : lesson.is_available ? s.lessonRoadNodeOpen : s.lessonRoadNodeLocked}`}
-                                        aria-label={
-                                            lesson.completed
-                                                ? `Урок ${lesson.position} завершён`
+                    <>
+                        <ol className={s.lessonRoad}>
+                            {module.lessons.map((lesson) => {
+                                const accessible = lesson.completed || lesson.is_available
+                                const card = (
+                                    <>
+                                        <span className={s.roadLessonLabel}>
+                                            УРОК {lesson.position}
+                                        </span>
+                                        <strong>
+                                            {lesson.completed
+                                                ? 'Пройдено'
                                                 : lesson.is_available
-                                                  ? `Урок ${lesson.position} открыт`
-                                                  : `Урок ${lesson.position} закрыт`
-                                        }
+                                                  ? 'Готов к старту'
+                                                  : 'Пока закрыт'}
+                                        </strong>
+                                        <small>{lesson.task_count} заданий</small>
+                                    </>
+                                )
+                                return (
+                                    <li
+                                        key={lesson.lesson_id}
+                                        className={`${s.lessonRoadRow} ${lesson.position % 2 ? s.lessonRoadLeft : s.lessonRoadRight}`}
                                     >
-                                        {lesson.completed ? (
-                                            <Check size={19} />
-                                        ) : lesson.is_available ? (
-                                            <Play size={17} fill="currentColor" />
+                                        <span
+                                            className={`${s.lessonRoadNode} ${lesson.completed ? s.lessonRoadNodeDone : lesson.is_available ? s.lessonRoadNodeOpen : s.lessonRoadNodeLocked}`}
+                                            aria-label={
+                                                lesson.completed
+                                                    ? `Урок ${lesson.position} завершён`
+                                                    : lesson.is_available
+                                                      ? `Урок ${lesson.position} открыт`
+                                                      : `Урок ${lesson.position} закрыт`
+                                            }
+                                        >
+                                            {lesson.completed ? (
+                                                <Check size={19} />
+                                            ) : lesson.is_available ? (
+                                                <Play size={17} fill="currentColor" />
+                                            ) : (
+                                                <LockKeyhole size={17} />
+                                            )}
+                                        </span>
+                                        {accessible ? (
+                                            <Link
+                                                className={s.lessonRoadCard}
+                                                to={`/learning/lessons/${lesson.lesson_id}/preview`}
+                                            >
+                                                {card}
+                                            </Link>
                                         ) : (
-                                            <LockKeyhole size={17} />
+                                            <div
+                                                className={`${s.lessonRoadCard} ${s.lessonRoadCardLocked}`}
+                                                aria-disabled="true"
+                                            >
+                                                {card}
+                                            </div>
                                         )}
-                                    </span>
-                                    {accessible ? (
-                                        <Link
-                                            className={s.lessonRoadCard}
-                                            to={`/learning/lessons/${lesson.lesson_id}/preview`}
-                                        >
-                                            {card}
-                                        </Link>
-                                    ) : (
-                                        <div
-                                            className={`${s.lessonRoadCard} ${s.lessonRoadCardLocked}`}
-                                            aria-disabled="true"
-                                        >
-                                            {card}
-                                        </div>
-                                    )}
-                                </li>
-                            )
-                        })}
-                    </ol>
+                                    </li>
+                                )
+                            })}
+                        </ol>
+                    </>
+                    <PageControls meta={module.lessons_meta} onChange={setPage} />
                 </section>
             )}
             <Link className={s.historyLink} to={`/learning/modules/${moduleId}/history`}>
@@ -567,7 +576,11 @@ function LessonQuestion({
 export function LessonPreviewPage() {
     const { lessonId = '0' } = useParams()
     const id = Number(lessonId)
-    const load = useCallback((signal: AbortSignal) => learning.lessonPreview(id, signal), [id])
+    const [page, setPage] = useState(1)
+    const load = useCallback(
+        (signal: AbortSignal) => learning.lessonPreview(id, page, signal),
+        [id, page],
+    )
     const data = useResource(load)
     if (data.loading)
         return (
@@ -608,12 +621,15 @@ export function LessonPreviewPage() {
                         <span>Перевод · {languageName(lesson.target_code)}</span>
                         <span>Термин · {languageName(lesson.source_code)}</span>
                     </div>
-                    {lesson.words.map((word, index) => (
-                        <div className={s.wordRow} key={`${index}-${word.term}`}>
-                            <span lang={lesson.target_code}>{word.translation}</span>
-                            <span lang={lesson.source_code}>{word.term}</span>
-                        </div>
-                    ))}
+                    <>
+                        {lesson.words.map((word, index) => (
+                            <div className={s.wordRow} key={`${index}-${word.term}`}>
+                                <span lang={lesson.target_code}>{word.translation}</span>
+                                <span lang={lesson.source_code}>{word.term}</span>
+                            </div>
+                        ))}
+                    </>
+                    <PageControls meta={lesson.words_meta} onChange={setPage} />
                 </div>
                 <Link className={s.startLesson} to={`/learning/lessons/${lesson.lesson_id}`}>
                     Начать урок <ArrowRight size={17} />
@@ -626,9 +642,10 @@ export function LessonPreviewPage() {
 export function LearningHistoryPage() {
     const { id = '0' } = useParams()
     const moduleId = Number(id)
+    const [pages, setPages] = useState({ sessions_page: 1, exam_attempts_page: 1 })
     const load = useCallback(
-        (signal: AbortSignal) => learning.history(moduleId, signal),
-        [moduleId],
+        (signal: AbortSignal) => learning.history(moduleId, pages, signal),
+        [moduleId, pages],
     )
     const data = useResource(load)
     const profile = useSessionProfile()
@@ -683,92 +700,139 @@ export function LearningHistoryPage() {
                                 {Math.round(attempt.result.pass_threshold * 100)}% · верных{' '}
                                 {attempt.result.correct} из {attempt.result.total}
                             </p>
-                            {attempt.result.answers.map((answer) => (
-                                <article className={s.historyAnswer} key={answer.sequence_no}>
-                                    <div>
-                                        <span className={s.eyebrow}>
-                                            ВОПРОС {answer.sequence_no}
-                                        </span>
-                                        <h3>{answer.term}</h3>
-                                        <p>
-                                            Твой ответ:{' '}
-                                            <strong>{answer.response_text || 'нет ответа'}</strong>
-                                        </p>
-                                        <p>
-                                            Правильно: <strong>{answer.correct_answer}</strong>
-                                        </p>
-                                    </div>
-                                    <span
-                                        className={
-                                            answer.is_correct ? s.historyCorrect : s.historyWrong
-                                        }
-                                    >
-                                        {answer.is_correct ? 'Верно' : 'Неверно'}
-                                    </span>
-                                    {isAdmin && (
-                                        <div className={s.historyDiagnostics}>
-                                            <span>
-                                                Время{' '}
-                                                <strong>{answer.elapsed_sec.toFixed(2)} с</strong>
-                                            </span>
-                                            <span>
-                                                Q <strong>{answer.quality.toFixed(2)}</strong>
-                                            </span>
-                                        </div>
-                                    )}
-                                </article>
-                            ))}
+                            <PagedList items={attempt.result.answers}>
+                                {(rows) => (
+                                    <>
+                                        {rows.map((answer) => (
+                                            <article
+                                                className={s.historyAnswer}
+                                                key={answer.sequence_no}
+                                            >
+                                                <div>
+                                                    <span className={s.eyebrow}>
+                                                        ВОПРОС {answer.sequence_no}
+                                                    </span>
+                                                    <h3>{answer.term}</h3>
+                                                    <p>
+                                                        Твой ответ:{' '}
+                                                        <strong>
+                                                            {answer.response_text || 'нет ответа'}
+                                                        </strong>
+                                                    </p>
+                                                    <p>
+                                                        Правильно:{' '}
+                                                        <strong>{answer.correct_answer}</strong>
+                                                    </p>
+                                                </div>
+                                                <span
+                                                    className={
+                                                        answer.is_correct
+                                                            ? s.historyCorrect
+                                                            : s.historyWrong
+                                                    }
+                                                >
+                                                    {answer.is_correct ? 'Верно' : 'Неверно'}
+                                                </span>
+                                                {isAdmin && (
+                                                    <div className={s.historyDiagnostics}>
+                                                        <span>
+                                                            Время{' '}
+                                                            <strong>
+                                                                {answer.elapsed_sec.toFixed(2)} с
+                                                            </strong>
+                                                        </span>
+                                                        <span>
+                                                            Q{' '}
+                                                            <strong>
+                                                                {answer.quality.toFixed(2)}
+                                                            </strong>
+                                                        </span>
+                                                    </div>
+                                                )}
+                                            </article>
+                                        ))}
+                                    </>
+                                )}
+                            </PagedList>
                         </section>
                     ))}
+                    <PageControls
+                        meta={history.exam_attempts_meta}
+                        onChange={(value) => setPages({ ...pages, exam_attempts_page: value })}
+                    />
                     {history.sessions.map((session) => (
                         <section className={s.panel} key={session.session_id}>
                             <div className={s.historySessionHead}>
                                 <h2>Урок {session.lesson_position}</h2>
                                 <span>{new Date(session.started_at).toLocaleString('ru-RU')}</span>
                             </div>
-                            {session.answers.map((answer) => (
-                                <article className={s.historyAnswer} key={answer.sequence_no}>
-                                    <div>
-                                        <span className={s.eyebrow}>
-                                            ЗАДАНИЕ {answer.sequence_no}
-                                        </span>
-                                        <h3>{answer.term}</h3>
-                                        <p>
-                                            Твой ответ:{' '}
-                                            <strong>
-                                                {answer.response_text?.trim() || 'нет ответа'}
-                                            </strong>
-                                        </p>
-                                        <p>
-                                            Правильно: <strong>{answer.correct_answer}</strong>
-                                        </p>
-                                    </div>
-                                    <span
-                                        className={
-                                            answer.is_correct ? s.historyCorrect : s.historyWrong
-                                        }
-                                    >
-                                        {answer.is_correct ? 'Верно' : 'Неверно'}
-                                    </span>
-                                    {isAdmin && (
-                                        <div className={s.historyDiagnostics}>
-                                            <span>
-                                                Время{' '}
-                                                <strong>{answer.elapsed_sec.toFixed(2)} с</strong>
-                                            </span>
-                                            <span>
-                                                Q <strong>{answer.quality.toFixed(2)}</strong>
-                                            </span>
-                                            <span>
-                                                θ (вес модели){' '}
-                                                <strong>{answer.weight_used.toFixed(2)}</strong>
-                                            </span>
-                                        </div>
-                                    )}
-                                </article>
-                            ))}
+                            <PagedList items={session.answers}>
+                                {(rows) => (
+                                    <>
+                                        {rows.map((answer) => (
+                                            <article
+                                                className={s.historyAnswer}
+                                                key={answer.sequence_no}
+                                            >
+                                                <div>
+                                                    <span className={s.eyebrow}>
+                                                        ЗАДАНИЕ {answer.sequence_no}
+                                                    </span>
+                                                    <h3>{answer.term}</h3>
+                                                    <p>
+                                                        Твой ответ:{' '}
+                                                        <strong>
+                                                            {answer.response_text?.trim() ||
+                                                                'нет ответа'}
+                                                        </strong>
+                                                    </p>
+                                                    <p>
+                                                        Правильно:{' '}
+                                                        <strong>{answer.correct_answer}</strong>
+                                                    </p>
+                                                </div>
+                                                <span
+                                                    className={
+                                                        answer.is_correct
+                                                            ? s.historyCorrect
+                                                            : s.historyWrong
+                                                    }
+                                                >
+                                                    {answer.is_correct ? 'Верно' : 'Неверно'}
+                                                </span>
+                                                {isAdmin && (
+                                                    <div className={s.historyDiagnostics}>
+                                                        <span>
+                                                            Время{' '}
+                                                            <strong>
+                                                                {answer.elapsed_sec.toFixed(2)} с
+                                                            </strong>
+                                                        </span>
+                                                        <span>
+                                                            Q{' '}
+                                                            <strong>
+                                                                {answer.quality.toFixed(2)}
+                                                            </strong>
+                                                        </span>
+                                                        <span>
+                                                            θ (вес модели){' '}
+                                                            <strong>
+                                                                {answer.weight_used.toFixed(2)}
+                                                            </strong>
+                                                        </span>
+                                                    </div>
+                                                )}
+                                            </article>
+                                        ))}
+                                    </>
+                                )}
+                            </PagedList>
                         </section>
                     ))}
+                    <PageControls
+                        meta={history.sessions_meta}
+                        onChange={(value) => setPages({ ...pages, sessions_page: value })}
+                    />
                 </div>
             )}
         </main>

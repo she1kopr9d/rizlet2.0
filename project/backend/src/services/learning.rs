@@ -135,8 +135,9 @@ pub async fn learner_module(
     state: &AppState,
     user_id: u64,
     module_id: u64,
+    page: crate::common::pagination::Pagination,
 ) -> Result<LearnerModule, ServiceError> {
-    learning::learner_module(&state.db, user_id, module_id)
+    learning::learner_module(&state.db, user_id, module_id, page)
         .await
         .map_err(map_db)
 }
@@ -144,8 +145,10 @@ pub async fn learner_module(
 pub async fn learner_modules(
     state: &AppState,
     user_id: u64,
-) -> Result<Vec<LearnerModule>, ServiceError> {
-    learning::learner_modules(&state.db, user_id)
+    page: crate::common::pagination::Pagination,
+) -> Result<crate::common::pagination::Page<crate::models::learning::ModuleProgress>, ServiceError>
+{
+    learning::learner_modules(&state.db, user_id, page)
         .await
         .map_err(map_db)
 }
@@ -164,8 +167,9 @@ pub async fn lesson_preview(
     state: &AppState,
     user_id: u64,
     lesson_id: u64,
+    page: crate::common::pagination::Pagination,
 ) -> Result<LessonPreview, ServiceError> {
-    learning::lesson_preview(&state.db, user_id, lesson_id)
+    learning::lesson_preview(&state.db, user_id, lesson_id, page)
         .await
         .map_err(map_db)
 }
@@ -174,10 +178,18 @@ pub async fn module_history(
     state: &AppState,
     user_id: u64,
     module_id: u64,
+    sessions_page: crate::common::pagination::Pagination,
+    exam_attempts_page: crate::common::pagination::Pagination,
 ) -> Result<LearningHistory, ServiceError> {
-    learning::module_history(&state.db, user_id, module_id)
-        .await
-        .map_err(map_db)
+    learning::module_history(
+        &state.db,
+        user_id,
+        module_id,
+        sessions_page,
+        exam_attempts_page,
+    )
+    .await
+    .map_err(map_db)
 }
 
 pub async fn exam_state(

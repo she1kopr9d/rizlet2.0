@@ -106,8 +106,14 @@ pub async fn attach_tag(state: &AppState, id: u64, value: String) -> Result<(), 
         .map_err(translate)
 }
 
-pub async fn learner(state: &AppState, id: u64) -> Result<LearnerDetails, ServiceError> {
-    learning_admin::learner(&state.db, id)
+pub async fn learner(
+    state: &AppState,
+    id: u64,
+    modules_page: crate::common::pagination::Pagination,
+    sessions_page: crate::common::pagination::Pagination,
+    progress_page: crate::common::pagination::Pagination,
+) -> Result<LearnerDetails, ServiceError> {
+    learning_admin::learner(&state.db, id, modules_page, sessions_page, progress_page)
         .await
         .map_err(translate)
 }
@@ -159,8 +165,12 @@ pub async fn save_settings(
         .map_err(translate)
 }
 
-pub async fn module(state: &AppState, id: u64) -> Result<ModuleDetails, ServiceError> {
-    learning_admin::module(&state.db, id)
+pub async fn module(
+    state: &AppState,
+    id: u64,
+    page: crate::common::pagination::Pagination,
+) -> Result<ModuleDetails, ServiceError> {
+    learning_admin::module(&state.db, id, page)
         .await
         .map_err(translate)
 }
@@ -169,7 +179,7 @@ pub async fn answers(
     state: &AppState,
     id: u64,
     page: Pagination,
-) -> Result<Vec<Answer>, ServiceError> {
+) -> Result<Page<Answer>, ServiceError> {
     learning_admin::answers(&state.db, id, page)
         .await
         .map_err(translate)

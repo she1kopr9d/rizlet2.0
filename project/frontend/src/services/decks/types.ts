@@ -1,3 +1,4 @@
+import type { PaginationMeta } from '../../api/contracts'
 export type Language = { code: string; name: string; native_name: string }
 export type Tag = { slug: string; name: string }
 export type Deck = {
@@ -21,7 +22,7 @@ export type Card = {
     term: string | null
     translation: string | null
 }
-export type Details = { deck: Deck; cards: Card[]; editable: boolean }
+export type Details = { cards_meta: PaginationMeta; deck: Deck; cards: Card[]; editable: boolean }
 export type CreateDeckInput = {
     title: string
     source_code: string

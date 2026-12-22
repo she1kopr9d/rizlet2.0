@@ -1,3 +1,6 @@
+import { PagedList } from '../../components/ui/PagedList'
+import { PageControls } from '../../components/ui/PageControls'
+import { usePagination } from '../../hooks/usePagination'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, BookOpen, Clock3, GraduationCap, Plus, Sparkles } from 'lucide-react'
@@ -15,37 +18,15 @@ function duration(seconds: number) {
 export default function LearningPage() {
     const profile = useSessionProfile()
     const navigate = useNavigate()
-    const [decks, setDecks] = useState<learning.Deck[]>([])
-    const [modules, setModules] = useState<learning.LearnerModule[]>([])
-    const [loading, setLoading] = useState(true)
-    const [revision, setRevision] = useState(0)
+    const moduleList = usePagination(learning.modules)
+    const deckList = usePagination(learning.listDecks)
+    const modules = moduleList.data
+    const loading = moduleList.loading || deckList.loading
     const [deckId, setDeckId] = useState('')
     const [preview, setPreview] = useState<learning.ModulePreview>()
     const [showCreate, setShowCreate] = useState(false)
-    const [error, setError] = useState('')
+    const [actionError, setError] = useState('')
     const [busy, setBusy] = useState(false)
-
-    useEffect(() => {
-        const controller = new AbortController()
-        void Promise.all([
-            learning.listDecks(controller.signal),
-            learning.modules(controller.signal),
-        ])
-            .then(([deckResult, moduleResult]) => {
-                setDecks(deckResult.data)
-                setModules(moduleResult)
-            })
-            .catch((reason) => {
-                if (!controller.signal.aborted)
-                    setError(
-                        reason instanceof Error ? reason.message : 'Не удалось загрузить обучение',
-                    )
-            })
-            .finally(() => {
-                if (!controller.signal.aborted) setLoading(false)
-            })
-        return () => controller.abort()
-    }, [revision])
 
     useEffect(() => {
         if (!deckId) return
@@ -82,12 +63,11 @@ export default function LearningPage() {
                 <Loader />
             </main>
         )
-    const availableDecks = decks.filter(
-        (deck) => (deck.owner_id === profile?.id || deck.subscribed) && !deck.used_in_learning,
-    )
-    const moduleProgress = (module: learning.LearnerModule) => {
-        const completed = module.lessons.filter((lesson) => lesson.completed).length
-        const total = module.lessons.length
+    const availableDecks = deckList.data
+    const error = actionError || moduleList.error || deckList.error
+    const moduleProgress = (module: learning.ModuleProgress) => {
+        const completed = module.completed_lessons
+        const total = module.lesson_count
         return { completed, total, percent: total ? Math.round((completed / total) * 100) : 0 }
     }
 
@@ -112,8 +92,8 @@ export default function LearningPage() {
                             variant="secondary"
                             onClick={() => {
                                 setError('')
-                                setLoading(true)
-                                setRevision((value) => value + 1)
+                                moduleList.reload()
+                                deckList.reload()
                             }}
                         >
                             Повторить
@@ -148,9 +128,7 @@ export default function LearningPage() {
                     <div className={s.moduleCards}>
                         {modules.map((module) => {
                             const progress = moduleProgress(module)
-                            const next = module.lessons.find(
-                                (lesson) => !lesson.completed && lesson.is_available,
-                            )
+                            const next = module.next_position
                             return (
                                 <Link
                                     className={s.moduleCard}
@@ -176,9 +154,7 @@ export default function LearningPage() {
                                         label={`Прогресс ${module.title}: ${progress.percent}%`}
                                     />
                                     <span className={s.moduleCardAction}>
-                                        {next
-                                            ? `Продолжить · урок ${next.position}`
-                                            : 'Маршрут завершён'}{' '}
+                                        {next ? `Продолжить · урок ${next}` : 'Маршрут завершён'}{' '}
                                         <ArrowRight size={16} />
                                     </span>
                                 </Link>
@@ -193,6 +169,7 @@ export default function LearningPage() {
                     )
                 )}
 
+                <PageControls meta={moduleList.meta} onChange={moduleList.setPage} />
                 {showCreate && availableDecks.length > 0 && (
                     <section className={s.createModule}>
                         <div className={s.createHeading}>
@@ -227,6 +204,14 @@ export default function LearningPage() {
                                 ))}
                             </Select>
                         </Field>
+                        <PageControls
+                            meta={deckList.meta}
+                            onChange={(page) => {
+                                setDeckId('')
+                                setPreview(undefined)
+                                deckList.setPage(page)
+                            }}
+                        />
                         {preview && (
                             <div className={s.preview}>
                                 <div className={s.previewHeading}>
@@ -262,14 +247,13 @@ export default function LearningPage() {
                                 </div>
                                 <div className={s.lessonPlan}>
                                     <strong>Маршрут</strong>
-                                    <span>
-                                        {preview.lesson_sizes
-                                            .map(
-                                                (size, index) =>
-                                                    `Урок ${index + 1} · ${size} заданий`,
-                                            )
-                                            .join('  ·  ')}
-                                    </span>
+                                    <PagedList
+                                        items={preview.lesson_sizes.map(
+                                            (size, index) => `Урок ${index + 1} · ${size} заданий`,
+                                        )}
+                                    >
+                                        {(rows) => <span>{rows.join('  ·  ')}</span>}
+                                    </PagedList>
                                     <small>В конце: экзамен на {preview.exam_size} вопросов</small>
                                 </div>
                                 <Button

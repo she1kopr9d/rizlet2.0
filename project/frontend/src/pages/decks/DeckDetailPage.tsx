@@ -1,3 +1,4 @@
+import { PageControls } from '../../components/ui/PageControls'
 import { useCallback, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { FileUp, Tag as TagIcon } from 'lucide-react'
@@ -28,8 +29,19 @@ export default function DeckDetailPage() {
     const { id = '0' } = useParams()
     const deckId = Number(id)
     const profile = useSessionProfile()
-    const load = useCallback((signal: AbortSignal) => decks.detail(deckId, signal), [deckId])
-    const data = useResource(load)
+    const [previewBusy, setPreviewBusy] = useState(false)
+    const [previewError, setPreviewError] = useState('')
+    const [page, setPage] = useState(1)
+    const load = useCallback(
+        async (signal: AbortSignal) => {
+            const detail = await decks.detail(deckId, signal, page)
+            const last = Math.max(1, detail.cards_meta.total_pages)
+            if (!signal.aborted && page > last) setPage(last)
+            return detail
+        },
+        [deckId, page],
+    )
+    const data = useResource(load, { keepPreviousFor: id })
     const action = useMutation(data.reload)
     const [adding, setAdding] = useState(false)
     const [importing, setImporting] = useState(false)
@@ -46,6 +58,7 @@ export default function DeckDetailPage() {
     )
     const languages = useResource(loadLanguages)
     const [study, setStudy] = useState<{
+        batch: number
         iterator: MeaningIterator
         current: StudyCard
         seen: number
@@ -69,13 +82,13 @@ export default function DeckDetailPage() {
             setAdding(false)
         }
     }
-    if (data.loading)
+    if (data.loading && !data.data)
         return (
             <main className={s['deck-page']}>
                 <Loader />
             </main>
         )
-    if (data.error)
+    if (data.error && !data.data)
         return (
             <main className={s['deck-page']}>
                 <Alert tone="danger">{data.error}</Alert>
@@ -128,16 +141,29 @@ export default function DeckDetailPage() {
         })
     }
 
-    function startPreview() {
-        const iterator = createMeaningIterator(item.cards)
-        const first = iterator.next()
-        if (first.done) return
+    async function openBatch(batch: number, seen: number) {
+        setPreviewBusy(true)
+        setPreviewError('')
+        try {
+            const detail =
+                batch === item.cards_meta.page ? item : await decks.detail(deckId, undefined, batch)
+            const iterator = createMeaningIterator(detail.cards)
+            const first = iterator.next()
+            if (first.done) {
+                finishPreview()
+                setStudyDone(seen)
+                return
+            }
 
-        setStudy({ iterator, current: first.value, seen: 1 })
-        setStudyDone(undefined)
-        setRevealed(false)
+            setStudy({ batch, iterator, current: first.value, seen: seen + 1 })
+            setStudyDone(undefined)
+            setRevealed(false)
+        } catch {
+            setPreviewError('Не удалось загрузить карточки. Попробуйте ещё раз.')
+        } finally {
+            setPreviewBusy(false)
+        }
     }
-
     function finishPreview() {
         setStudy(undefined)
         setRevealed(false)
@@ -148,12 +174,16 @@ export default function DeckDetailPage() {
 
         const next = study.iterator.next()
         if (next.done) {
+            if (study.batch < item.cards_meta.total_pages) {
+                void openBatch(study.batch + 1, study.seen)
+                return
+            }
             setStudy(undefined)
             setStudyDone(study.seen)
             return
         }
 
-        setStudy({ iterator: study.iterator, current: next.value, seen: study.seen + 1 })
+        setStudy({ ...study, current: next.value, seen: study.seen + 1 })
         setRevealed(false)
     }
 
@@ -198,7 +228,11 @@ export default function DeckDetailPage() {
                 </div>
                 <div className={s['deck-detail__actions']}>
                     {item.cards.length > 0 && (
-                        <Button variant="secondary" onClick={startPreview}>
+                        <Button
+                            variant="secondary"
+                            loading={previewBusy}
+                            onClick={() => openBatch(1, 0)}
+                        >
                             Просмотреть карточки
                         </Button>
                     )}
@@ -255,6 +289,7 @@ export default function DeckDetailPage() {
                     )}
                 </div>
             </header>
+            {previewError && <Alert tone="danger">{previewError}</Alert>}
             {action.mutationError && <Alert tone="danger">{action.mutationError}</Alert>}
             {owned && editing && (
                 <EditDeckForm
@@ -306,7 +341,7 @@ export default function DeckDetailPage() {
             {study && (
                 <section className={s['deck-form']}>
                     <span className={s['deck-detail__eyebrow']}>
-                        КАРТОЧКА {study.seen} ИЗ {item.cards.length}
+                        КАРТОЧКА {study.seen} ИЗ {item.cards_meta.total}
                     </span>
                     <h2 lang={item.deck.target_code}>{study.current.translation.text}</h2>
                     {revealed ? (
@@ -317,10 +352,14 @@ export default function DeckDetailPage() {
                         </Button>
                     )}
                     <div className={s['deck-detail__actions']}>
-                        <Button variant="secondary" onClick={finishPreview}>
+                        <Button variant="secondary" disabled={previewBusy} onClick={finishPreview}>
                             Завершить просмотр
                         </Button>
-                        <Button variant="primary" disabled={!revealed} onClick={showNextCard}>
+                        <Button
+                            variant="primary"
+                            disabled={!revealed || previewBusy}
+                            onClick={showNextCard}
+                        >
                             Следующая карточка
                         </Button>
                     </div>
@@ -369,6 +408,13 @@ export default function DeckDetailPage() {
                         }
                     />
                 )}
+                {data.loading && <Loader />}
+                {data.error && (
+                    <Alert tone="danger" action={<Button onClick={data.reload}>Повторить</Button>}>
+                        {data.error}
+                    </Alert>
+                )}
+                <PageControls meta={item.cards_meta} onChange={setPage} />
             </section>
         </main>
     )

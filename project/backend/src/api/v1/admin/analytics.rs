@@ -53,8 +53,9 @@ pub async fn user(
     _: Requires<AnalyticsView>,
     Path(id): Path<u64>,
     Query(query): Query<PeriodQuery>,
+    page: crate::common::pagination::Pagination,
 ) -> ApiResult<analytics::UserDetail> {
     Ok(ApiResponse::ok(
-        analytics::user(&state, id, query.days).await?,
+        analytics::user(&state, id, query.days, page).await?,
     ))
 }

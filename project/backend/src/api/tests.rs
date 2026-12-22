@@ -198,11 +198,11 @@ async fn mysql_pagination() {
     let roles = list_roles(&pool, second).await.unwrap();
     assert_eq!(roles.items[0].id, 2);
     assert!(roles.items[0].permissions.is_empty());
-    let permissions = list_permissions(&pool, second).await.unwrap();
+    let permissions = list_permissions(&pool, second, None, false).await.unwrap();
     assert_eq!(permissions.items[0].code, "users.read");
     assert_eq!(permissions.meta.total_pages, 2);
     assert!(!permissions.meta.has_next);
-    let beyond = list_permissions(&pool, Pagination::new(3, 1).unwrap())
+    let beyond = list_permissions(&pool, Pagination::new(3, 1).unwrap(), None, false)
         .await
         .unwrap();
     assert!(beyond.items.is_empty());
@@ -433,9 +433,12 @@ async fn mysql_admin_users() {
     assert_eq!(module["data"]["tasks"][0]["block_id"], 2);
     let (status, plans) = send(2, "GET", "/learning/modules", Value::Null).await;
     assert_eq!(status, 200);
-    assert_eq!(plans["data"][0]["lessons"][0]["task_count"], 1);
-    assert_eq!(plans["data"][0]["lessons"][0]["is_available"], true);
-    assert_eq!(plans["data"][0]["lessons"][1]["is_available"], false);
+    assert_eq!(plans["data"][0]["lesson_count"], 3);
+    let (status, plan) = send(2, "GET", "/learning/modules/1", Value::Null).await;
+    assert_eq!(status, 200);
+    assert_eq!(plan["data"]["lessons"][0]["task_count"], 1);
+    assert_eq!(plan["data"]["lessons"][0]["is_available"], true);
+    assert_eq!(plan["data"]["lessons"][1]["is_available"], false);
     assert_eq!(
         send(2, "GET", "/learning/lessons/2", Value::Null).await.0,
         404
@@ -929,7 +932,14 @@ async fn check_registration(state: &crate::state::AppState) {
             .unwrap();
         let pair = auth::verify_2fa(state, &challenge, &code).await.unwrap();
         assert!(auth::verify_2fa(state, &challenge, &code).await.is_err());
-        assert_eq!(auth::sessions(state, user.id).await.unwrap().len(), 1);
+        assert_eq!(
+            auth::sessions(state, user.id, Pagination::new(1, 20).unwrap())
+                .await
+                .unwrap()
+                .items
+                .len(),
+            1
+        );
         auth::logout(state, &pair.refresh_token).await.unwrap();
     }
     assert!(user_repo::delete(&state.db, user.id).await.unwrap());

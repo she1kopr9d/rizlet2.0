@@ -71,17 +71,27 @@ pub async fn load_user_role_names(pool: &MySqlPool, user_id: u64) -> sqlx::Resul
 pub async fn load_user_roles_brief(
     pool: &MySqlPool,
     user_id: u64,
-) -> sqlx::Result<Vec<(u64, String)>> {
-    sqlx::query_as(
-        "SELECT r.role_id, r.name
-         FROM roles r
-         JOIN user_roles ur ON ur.role_id = r.role_id
-         WHERE ur.user_id = ?
-         ORDER BY r.role_id",
-    )
+    page: Pagination,
+    available: bool,
+) -> sqlx::Result<Page<(u64, String)>> {
+    let filter = "FROM roles r WHERE EXISTS(SELECT 1 FROM user_roles ur WHERE ur.user_id=? AND ur.role_id=r.role_id)=?";
+    let mut tx = pool.begin().await?;
+    let total: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) {filter}"))
+        .bind(user_id)
+        .bind(!available)
+        .fetch_one(&mut *tx)
+        .await?;
+    let items = sqlx::query_as(&format!(
+        "SELECT r.role_id,r.name {filter} ORDER BY r.role_id LIMIT ? OFFSET ?"
+    ))
     .bind(user_id)
-    .fetch_all(pool)
-    .await
+    .bind(!available)
+    .bind(page.limit())
+    .bind(page.offset())
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(page.finish(items, total as u64))
 }
 
 pub async fn find_role_by_name(pool: &MySqlPool, name: &str) -> sqlx::Result<Option<Role>> {
@@ -252,14 +262,25 @@ pub async fn unassign_role(pool: &MySqlPool, user_id: u64, role_id: u64) -> sqlx
 pub async fn list_permissions(
     pool: &MySqlPool,
     pagination: Pagination,
+    role_id: Option<u64>,
+    available: bool,
 ) -> sqlx::Result<Page<Permission>> {
     let mut tx = pool.begin().await?;
-    let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM permissions")
+
+    let filter = "FROM permissions p WHERE ? IS NULL OR EXISTS(
+        SELECT 1 FROM role_permissions rp WHERE rp.role_id=? AND rp.permission_id=p.permission_id)=?";
+    let total: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) {filter}"))
+        .bind(role_id)
+        .bind(role_id)
+        .bind(!available)
         .fetch_one(&mut *tx)
         .await?;
-    let items = sqlx::query_as(
-        "SELECT permission_id AS id, code, name AS verbose_name FROM permissions ORDER BY code, permission_id LIMIT ? OFFSET ?",
-    )
+    let items = sqlx::query_as(&format!(
+        "SELECT permission_id AS id,code,name AS verbose_name {filter} ORDER BY code, permission_id LIMIT ? OFFSET ?"
+    ))
+    .bind(role_id)
+    .bind(role_id)
+    .bind(!available)
     .bind(pagination.limit())
     .bind(pagination.offset())
     .fetch_all(&mut *tx)

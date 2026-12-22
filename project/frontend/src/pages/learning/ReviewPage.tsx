@@ -8,14 +8,13 @@ import s from './LearningPage.module.css'
 export default function ReviewPage() {
     const load = useCallback((signal: AbortSignal) => learning.reviewQueue(signal), [])
     const data = useResource(load)
-    const [queueOverride, setQueueOverride] = useState<learning.ReviewQueueItem[]>()
     const [response, setResponse] = useState('')
     const [result, setResult] = useState<learning.ReviewAnswerOutcome>()
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState('')
     const locked = useRef(false)
-    const queue = queueOverride ?? data.data ?? []
-    const item = queue[0]
+    const remaining = Math.max(0, (data.data?.meta.total ?? 0) - (result ? 1 : 0))
+    const item = data.data?.data[0]
     const blockId = item?.block_id
     const timedTask = useMemo(
         () => new learning.TimedTask({ lessonId: -1, position: blockId ?? 0 }),
@@ -58,11 +57,6 @@ export default function ReviewPage() {
                 timedTask.elapsedSeconds(),
             )
             timedTask.complete()
-            setQueueOverride((current) =>
-                (current ?? data.data ?? []).filter(
-                    (candidate) => candidate.block_id !== item.block_id,
-                ),
-            )
             setResult(outcome)
         } catch (reason) {
             setError(reason instanceof Error ? reason.message : 'Не удалось сохранить ответ')
@@ -73,6 +67,8 @@ export default function ReviewPage() {
     }
 
     function continueQueue() {
+        data.reload()
+
         setResult(undefined)
         setResponse('')
         setError('')
@@ -84,7 +80,7 @@ export default function ReviewPage() {
                 <div>
                     <span className={s.eyebrow}>ИНТЕРВАЛЬНОЕ ПОВТОРЕНИЕ</span>
                     <h1>Повторение</h1>
-                    <p>{queue.length} смыслов ожидают ответа сегодня</p>
+                    <p>{remaining} смыслов ожидают ответа сегодня</p>
                 </div>
                 <span className={s.headerIcon}>
                     <RotateCcw size={24} />
@@ -125,14 +121,14 @@ export default function ReviewPage() {
                         </span>
                     </div>
                     <Button variant="primary" onClick={continueQueue}>
-                        {queue.length ? 'Следующий смысл' : 'Завершить повторение'}
+                        {remaining ? 'Следующий смысл' : 'Завершить повторение'}
                     </Button>
                 </section>
             ) : item ? (
                 <section className={s.panel}>
                     <span className={s.eyebrow}>
-                        СМЫСЛ {queue.length ? `1 ИЗ ${queue.length}` : ''} · ИНТЕРВАЛ{' '}
-                        {item.interval_days} ДН.
+                        СМЫСЛ {remaining ? `1 ИЗ ${remaining}` : ''} · ИНТЕРВАЛ {item.interval_days}{' '}
+                        ДН.
                     </span>
                     <div className={s.lessonTask}>
                         <h2 lang={item.source_code}>{item.prompt}</h2>
@@ -154,7 +150,7 @@ export default function ReviewPage() {
                                 onClick={() => {
                                     setError('')
                                     setResponse('')
-                                    setQueueOverride(undefined)
+
                                     setResult(undefined)
                                     data.reload()
                                 }}

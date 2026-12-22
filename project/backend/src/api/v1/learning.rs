@@ -60,10 +60,11 @@ pub fn routes() -> Router<AppState> {
 async fn review_queue(
     State(state): State<AppState>,
     user: CurrentUser,
-) -> ApiResult<Vec<crate::models::learning::ReviewQueueItem>> {
-    Ok(ApiResponse::ok(
-        crate::services::review::due_queue(&state, user.id).await?,
-    ))
+    page: crate::common::pagination::Pagination,
+) -> crate::api::response::PaginatedResult<crate::models::learning::ReviewQueueItem> {
+    Ok(crate::services::review::due_queue(&state, user.id, page)
+        .await?
+        .into())
 }
 
 async fn review_answer(
@@ -126,14 +127,12 @@ async fn answer_exam(
 async fn list_modules(
     State(state): State<AppState>,
     user: CurrentUser,
-) -> ApiResult<Vec<LearnerModule>> {
-    Ok(ApiResponse::ok(
-        study::learner_modules(&state, user.id)
-            .await?
-            .into_iter()
-            .map(Into::into)
-            .collect(),
-    ))
+    page: crate::common::pagination::Pagination,
+) -> crate::api::response::PaginatedResult<crate::api::dto::learning::ModuleProgress> {
+    Ok(study::learner_modules(&state, user.id, page)
+        .await?
+        .map(Into::into)
+        .into())
 }
 
 async fn preview(
@@ -167,9 +166,10 @@ async fn module(
     State(state): State<AppState>,
     user: CurrentUser,
     Path(module_id): Path<u64>,
+    page: crate::common::pagination::Pagination,
 ) -> ApiResult<LearnerModule> {
     Ok(ApiResponse::ok(
-        study::learner_module(&state, user.id, module_id)
+        study::learner_module(&state, user.id, module_id, page)
             .await?
             .into(),
     ))
@@ -179,11 +179,19 @@ async fn history(
     State(state): State<AppState>,
     user: CurrentUser,
     Path(module_id): Path<u64>,
+    page: crate::common::pagination::Pagination,
+    axum::extract::Query(pages): axum::extract::Query<LearningHistoryPages>,
 ) -> ApiResult<LearningHistory> {
     Ok(ApiResponse::ok(
-        study::module_history(&state, user.id, module_id)
-            .await?
-            .into(),
+        study::module_history(
+            &state,
+            user.id,
+            module_id,
+            page.for_list(pages.sessions_page)?,
+            page.for_list(pages.exam_attempts_page)?,
+        )
+        .await?
+        .into(),
     ))
 }
 
@@ -191,9 +199,10 @@ async fn lesson_preview(
     State(state): State<AppState>,
     user: CurrentUser,
     Path(lesson_id): Path<u64>,
+    page: crate::common::pagination::Pagination,
 ) -> ApiResult<LessonPreview> {
     Ok(ApiResponse::ok(
-        study::lesson_preview(&state, user.id, lesson_id)
+        study::lesson_preview(&state, user.id, lesson_id, page)
             .await?
             .into(),
     ))
@@ -252,4 +261,10 @@ async fn complete_lesson(
     } else {
         StatusCode::NO_CONTENT.into_response()
     })
+}
+
+#[derive(serde::Deserialize)]
+struct LearningHistoryPages {
+    sessions_page: Option<u32>,
+    exam_attempts_page: Option<u32>,
 }

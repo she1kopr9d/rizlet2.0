@@ -19,11 +19,12 @@ pub struct LockedReview {
     pub pass_threshold: Decimal,
 }
 
-pub async fn due_queue(db: &MySqlPool, user_id: u64) -> sqlx::Result<Vec<ReviewQueueItem>> {
-    let rows: Vec<(u64, String, String, String, String, u32, NaiveDate)> = sqlx::query_as(
-        "SELECT bp.block_id,source_asset.body,d.source_code,d.target_code,
-            CAST(bp.state AS CHAR CHARACTER SET utf8mb4),bp.interval_days,bp.due_date
-        FROM block_progress bp
+pub async fn due_queue(
+    db: &MySqlPool,
+    user_id: u64,
+    page: crate::common::pagination::Pagination,
+) -> sqlx::Result<crate::common::pagination::Page<ReviewQueueItem>> {
+    let filter = "FROM block_progress bp
         JOIN blocks target_block ON target_block.block_id=bp.block_id
             AND target_block.position=2
         JOIN blocks source_block ON source_block.card_id=target_block.card_id
@@ -34,28 +35,43 @@ pub async fn due_queue(db: &MySqlPool, user_id: u64) -> sqlx::Result<Vec<ReviewQ
         JOIN assets target_asset ON target_asset.asset_id=target_block.asset_id
         WHERE bp.user_id=? AND bp.state IN ('FREE','MATURE')
             AND bp.due_date<=CURDATE()
-            AND source_asset.kind='TEXT' AND target_asset.kind='TEXT'
-        ORDER BY bp.due_date,c.position,bp.block_id",
-    )
-    .bind(user_id)
-    .fetch_all(db)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(
-            |(block_id, prompt, source_code, target_code, state, interval_days, due_date)| {
-                ReviewQueueItem {
-                    block_id,
-                    prompt,
-                    source_code,
-                    target_code,
-                    state,
-                    interval_days,
-                    due_date,
-                }
-            },
-        )
-        .collect())
+            AND source_asset.kind='TEXT' AND target_asset.kind='TEXT'";
+    let mut tx = db.begin().await?;
+    let total: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) {filter}"))
+        .bind(user_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    let rows: Vec<(u64, String, String, String, String, u32, NaiveDate)> =
+        sqlx::query_as(&format!(
+            "SELECT bp.block_id,source_asset.body,d.source_code,d.target_code,
+            CAST(bp.state AS CHAR CHARACTER SET utf8mb4),bp.interval_days,bp.due_date
+{filter}
+        ORDER BY bp.due_date,c.position,bp.block_id LIMIT ? OFFSET ?"
+        ))
+        .bind(user_id)
+        .bind(page.limit())
+        .bind(page.offset())
+        .fetch_all(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(page.finish(
+        rows.into_iter()
+            .map(
+                |(block_id, prompt, source_code, target_code, state, interval_days, due_date)| {
+                    ReviewQueueItem {
+                        block_id,
+                        prompt,
+                        source_code,
+                        target_code,
+                        state,
+                        interval_days,
+                        due_date,
+                    }
+                },
+            )
+            .collect(),
+        total as u64,
+    ))
 }
 
 pub async fn lock_review(

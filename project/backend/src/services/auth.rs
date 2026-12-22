@@ -517,8 +517,12 @@ pub async fn logout(state: &AppState, refresh_in: &str) -> Result<(), ServiceErr
 pub async fn sessions(
     state: &AppState,
     user_id: u64,
-) -> Result<Vec<crate::models::refresh_token::ActiveRefreshSession>, ServiceError> {
-    Ok(refresh_token_repo::list_active_for_user(&state.db, user_id).await?)
+    page: crate::common::pagination::Pagination,
+) -> Result<
+    crate::common::pagination::Page<crate::models::refresh_token::ActiveRefreshSession>,
+    ServiceError,
+> {
+    Ok(refresh_token_repo::list_active_for_user(&state.db, user_id, page).await?)
 }
 
 pub async fn revoke_session(

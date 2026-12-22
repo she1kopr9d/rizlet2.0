@@ -143,8 +143,20 @@ async fn learner(
     _: Requires<AdminPanel>,
     _: Requires<UsersRead>,
     Path(id): Path<u64>,
+    page: crate::common::pagination::Pagination,
+    axum::extract::Query(pages): axum::extract::Query<LearnerDetailsPages>,
 ) -> ApiResult<LearnerDetails> {
-    Ok(ApiResponse::ok(service::learner(&state, id).await?.into()))
+    Ok(ApiResponse::ok(
+        service::learner(
+            &state,
+            id,
+            page.for_list(pages.modules_page)?,
+            page.for_list(pages.sessions_page)?,
+            page.for_list(pages.progress_page)?,
+        )
+        .await?
+        .into(),
+    ))
 }
 
 async fn stats(
@@ -178,8 +190,11 @@ async fn module(
     _: Requires<AdminPanel>,
     _: Requires<UsersRead>,
     Path(id): Path<u64>,
+    page: crate::common::pagination::Pagination,
 ) -> ApiResult<ModuleDetails> {
-    Ok(ApiResponse::ok(service::module(&state, id).await?.into()))
+    Ok(ApiResponse::ok(
+        service::module(&state, id, page).await?.into(),
+    ))
 }
 
 async fn answers(
@@ -188,12 +203,16 @@ async fn answers(
     _: Requires<UsersRead>,
     Path(id): Path<u64>,
     page: Pagination,
-) -> ApiResult<Vec<AnswerDto>> {
-    Ok(ApiResponse::ok(
-        service::answers(&state, id, page)
-            .await?
-            .into_iter()
-            .map(Into::into)
-            .collect(),
-    ))
+) -> PaginatedResult<AnswerDto> {
+    Ok(service::answers(&state, id, page)
+        .await?
+        .map(Into::into)
+        .into())
+}
+
+#[derive(serde::Deserialize)]
+struct LearnerDetailsPages {
+    modules_page: Option<u32>,
+    sessions_page: Option<u32>,
+    progress_page: Option<u32>,
 }

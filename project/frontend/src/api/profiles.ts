@@ -1,3 +1,4 @@
+import type { PaginationParams } from './contracts'
 import { env } from '../config/env'
 import { get_auth_client } from '../services/_token_service'
 import { base_api } from './base'
@@ -35,8 +36,12 @@ export function get_public_profile(username: string): Promise<PublicProfile> {
     return base_api.get<PublicProfile>(`/profiles/${encodeURIComponent(username)}`)
 }
 
-export function get_public_decks(username: string): Promise<PublicDeck[]> {
-    return base_api.get<PublicDeck[]>(`/profiles/${encodeURIComponent(username)}/decks`)
+export function get_public_decks(username: string, params: PaginationParams, signal?: AbortSignal) {
+    return base_api.getPage<PublicDeck>(
+        `/profiles/${encodeURIComponent(username)}/decks`,
+        params,
+        signal,
+    )
 }
 
 export async function get_own_activity(): Promise<ActivitySummary> {

@@ -67,6 +67,10 @@ pub async fn deck(db: &MySqlPool, id: u64, page: Pagination) -> sqlx::Result<Opt
     .bind(id)
     .fetch_all(&mut *tx)
     .await?;
+    let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM cards WHERE deck_id=?")
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
     let subscriber_count =
         sqlx::query_scalar("SELECT COUNT(*) FROM deck_subscriptions WHERE deck_id=?")
             .bind(id)
@@ -74,6 +78,7 @@ pub async fn deck(db: &MySqlPool, id: u64, page: Pagination) -> sqlx::Result<Opt
             .await?;
     tx.commit().await?;
     Ok(Some(DeckDetails {
+        cards_meta: page.meta(total as u64),
         deck,
         cards,
         tags,

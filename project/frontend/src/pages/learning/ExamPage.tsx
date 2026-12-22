@@ -1,3 +1,4 @@
+import { PagedList } from '../../components/ui/PagedList'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowRight, Check, GraduationCap, X } from 'lucide-react'
@@ -263,23 +264,33 @@ function ExamRun({
 function ExamAnswers({ result }: { result: learning.ExamFinished }) {
     return (
         <div className={s.historySessions}>
-            {result.answers.map((answer) => (
-                <article className={s.historyAnswer} key={answer.sequence_no}>
-                    <div>
-                        <span className={s.eyebrow}>ВОПРОС {answer.sequence_no}</span>
-                        <h3>{answer.term}</h3>
-                        <p>
-                            Ваш ответ: <strong>{answer.response_text || '—'}</strong>
-                        </p>
-                        <p>
-                            Правильный ответ: <strong>{answer.correct_answer}</strong>
-                        </p>
-                    </div>
-                    <span className={answer.is_correct ? s.historyCorrect : s.historyWrong}>
-                        {answer.is_correct ? 'Верно' : 'Ошибка'}
-                    </span>
-                </article>
-            ))}
+            <PagedList items={result.answers}>
+                {(rows) => (
+                    <>
+                        {rows.map((answer) => (
+                            <article className={s.historyAnswer} key={answer.sequence_no}>
+                                <div>
+                                    <span className={s.eyebrow}>ВОПРОС {answer.sequence_no}</span>
+                                    <h3>{answer.term}</h3>
+                                    <p>
+                                        Ваш ответ: <strong>{answer.response_text || '—'}</strong>
+                                    </p>
+                                    <p>
+                                        Правильный ответ: <strong>{answer.correct_answer}</strong>
+                                    </p>
+                                </div>
+                                <span
+                                    className={
+                                        answer.is_correct ? s.historyCorrect : s.historyWrong
+                                    }
+                                >
+                                    {answer.is_correct ? 'Верно' : 'Ошибка'}
+                                </span>
+                            </article>
+                        ))}
+                    </>
+                )}
+            </PagedList>
         </div>
     )
 }

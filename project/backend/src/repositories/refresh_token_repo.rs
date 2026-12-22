@@ -46,15 +46,27 @@ pub async fn revoke(pool: &MySqlPool, token_hash: &[u8]) -> sqlx::Result<()> {
 pub async fn list_active_for_user(
     pool: &MySqlPool,
     user_id: u64,
-) -> sqlx::Result<Vec<ActiveRefreshSession>> {
-    sqlx::query_as::<_, ActiveRefreshSession>(
-        "SELECT token_id AS id, created_at, expires_at FROM refresh_tokens
-         WHERE user_id = ? AND revoked_at IS NULL AND expires_at > NOW(3)
-         ORDER BY created_at DESC, token_id DESC",
+    page: crate::common::pagination::Pagination,
+) -> sqlx::Result<crate::common::pagination::Page<ActiveRefreshSession>> {
+    let mut tx = pool.begin().await?;
+    let total: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM refresh_tokens WHERE user_id=? AND revoked_at IS NULL AND expires_at > NOW(3)",
     )
     .bind(user_id)
-    .fetch_all(pool)
-    .await
+    .fetch_one(&mut *tx)
+    .await?;
+    let items = sqlx::query_as::<_, ActiveRefreshSession>(
+        "SELECT token_id AS id, created_at, expires_at FROM refresh_tokens
+         WHERE user_id = ? AND revoked_at IS NULL AND expires_at > NOW(3)
+         ORDER BY created_at DESC, token_id DESC LIMIT ? OFFSET ?",
+    )
+    .bind(user_id)
+    .bind(page.limit())
+    .bind(page.offset())
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(page.finish(items, total as u64))
 }
 
 pub async fn revoke_session(pool: &MySqlPool, user_id: u64, session_id: u64) -> sqlx::Result<bool> {

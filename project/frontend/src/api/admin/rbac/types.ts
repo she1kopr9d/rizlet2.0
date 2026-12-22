@@ -15,11 +15,6 @@ export interface RoleBrief {
     verbose_name: string
 }
 
-export interface UserRolesResponse {
-    user_id: number
-    roles: RoleBrief[]
-}
-
 export interface CreateRolePayload {
     verbose_name: string
 }

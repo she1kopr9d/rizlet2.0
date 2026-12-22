@@ -1,7 +1,7 @@
 use crate::{
     api::dto::administration::{
         Catalog, CatalogFilter, UserCardInput, UserCardsInput, UserDeckDetails, UserDeckInput,
-        UserDeckSummary, UserDeckUpdate, UserTagInput,
+        UserDeckSummary, UserDeckUpdate, UserTagInput, WordRow,
     },
     api::{
         error::ApiError,
@@ -21,6 +21,7 @@ use axum::{
 
 pub fn routes() -> Router<AppState> {
     Router::new()
+        .route("/words", get(words))
         .route("/catalog", get(catalog))
         .route("/browse", get(browse))
         .route("/mine", get(mine).post(create))
@@ -42,8 +43,9 @@ async fn mine(
     State(state): State<AppState>,
     user: CurrentUser,
     pagination: Pagination,
+    Query(options): Query<MineOptions>,
 ) -> PaginatedResult<UserDeckSummary> {
-    Ok(decks::mine(&state, user.id, pagination)
+    Ok(decks::mine(&state, user.id, pagination, options.available)
         .await?
         .map(Into::into)
         .into())
@@ -76,9 +78,10 @@ async fn detail(
     State(state): State<AppState>,
     user: CurrentUser,
     Path(deck_id): Path<u64>,
+    page: crate::common::pagination::Pagination,
 ) -> ApiResult<UserDeckDetails> {
     Ok(ApiResponse::ok(
-        decks::detail(&state, user.id, deck_id).await?.into(),
+        decks::detail(&state, user.id, deck_id, page).await?.into(),
     ))
 }
 
@@ -177,4 +180,21 @@ async fn remove_tag(
 ) -> Result<StatusCode, ApiError> {
     decks::remove_tag(&state, user.id, deck_id, tag).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(serde::Deserialize)]
+struct MineOptions {
+    #[serde(default)]
+    available: bool,
+}
+async fn words(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    page: Pagination,
+    Query(filter): Query<CatalogFilter>,
+) -> PaginatedResult<WordRow> {
+    Ok(decks::words(&state, user.id, page, &filter)
+        .await?
+        .map(Into::into)
+        .into())
 }

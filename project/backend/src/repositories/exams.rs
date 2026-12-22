@@ -219,14 +219,17 @@ pub async fn history(
     db: &MySqlPool,
     user_id: u64,
     module_id: u64,
+    page: crate::common::pagination::Pagination,
 ) -> sqlx::Result<Vec<ExamAttemptHistory>> {
     let rows: Vec<(u64, chrono::NaiveDateTime, chrono::NaiveDateTime)> = sqlx::query_as(
         "SELECT session_id,started_at,finished_at FROM study_sessions
         WHERE user_id=? AND exam_module_id=? AND finished_at IS NOT NULL
-        ORDER BY started_at DESC,session_id DESC",
+        ORDER BY started_at DESC,session_id DESC LIMIT ? OFFSET ?",
     )
     .bind(user_id)
     .bind(module_id)
+    .bind(page.limit())
+    .bind(page.offset())
     .fetch_all(db)
     .await?;
     let mut result = Vec::with_capacity(rows.len());

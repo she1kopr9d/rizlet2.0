@@ -1,3 +1,4 @@
+import { PagedList } from '../../components/ui/PagedList'
 import { useState } from 'react'
 import { FileUp } from 'lucide-react'
 import { Alert, Button, Field, Input, Select, Switch, Textarea } from '../../components/ui'
@@ -213,11 +214,17 @@ export function CreateDeckForm({
                             <strong>
                                 Распознано: {parsed.cards.length} карточек · {parsed.format}
                             </strong>
-                            {parsed.cards.slice(0, 3).map((card, index) => (
-                                <span key={`${index}-${card.term}`}>
-                                    {card.term} · {card.translation}
-                                </span>
-                            ))}
+                            <PagedList items={parsed.cards}>
+                                {(rows) => (
+                                    <>
+                                        {rows.map((card, index) => (
+                                            <span key={`${index}-${card.term}`}>
+                                                {card.term} · {card.translation}
+                                            </span>
+                                        ))}
+                                    </>
+                                )}
+                            </PagedList>
                             {parsed.cards.length > 3 && (
                                 <small>и ещё {parsed.cards.length - 3}</small>
                             )}

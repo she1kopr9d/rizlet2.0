@@ -5,7 +5,13 @@ use crate::{
 };
 use sqlx::MySqlPool;
 
-pub async fn learner(db: &MySqlPool, id: u64) -> sqlx::Result<LearnerDetails> {
+pub async fn learner(
+    db: &MySqlPool,
+    id: u64,
+    modules_page: crate::common::pagination::Pagination,
+    sessions_page: crate::common::pagination::Pagination,
+    progress_page: crate::common::pagination::Pagination,
+) -> sqlx::Result<LearnerDetails> {
     let mut tx = db.begin().await?;
     let stats = sqlx::query_as("SELECT * FROM user_stats WHERE user_id=?")
         .bind(id)
@@ -15,27 +21,51 @@ pub async fn learner(db: &MySqlPool, id: u64) -> sqlx::Result<LearnerDetails> {
         .bind(id)
         .fetch_one(&mut *tx)
         .await?;
-    let modules =
-        sqlx::query_as("SELECT * FROM modules WHERE user_id=? ORDER BY position LIMIT 50")
-            .bind(id)
-            .fetch_all(&mut *tx)
-            .await?;
-    let sessions = sqlx::query_as(
-        "SELECT * FROM study_sessions WHERE user_id=? ORDER BY session_id DESC LIMIT 50",
+    let modules_total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM modules WHERE user_id=?")
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+    let modules = sqlx::query_as(
+        "SELECT * FROM modules WHERE user_id=? ORDER BY position,module_id LIMIT ? OFFSET ?",
     )
     .bind(id)
+    .bind(modules_page.limit())
+    .bind(modules_page.offset())
     .fetch_all(&mut *tx)
     .await?;
+    let sessions_total: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM study_sessions WHERE user_id=?")
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+    let sessions = sqlx::query_as(
+        "SELECT * FROM study_sessions WHERE user_id=? ORDER BY session_id DESC LIMIT ? OFFSET ?",
+    )
+    .bind(id)
+    .bind(sessions_page.limit())
+    .bind(sessions_page.offset())
+    .fetch_all(&mut *tx)
+    .await?;
+    let progress_total: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM block_progress WHERE user_id=?")
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
     let progress = sqlx::query_as(
         "SELECT user_id,block_id,CONVERT(state USING utf8mb4) COLLATE utf8mb4_0900_as_ci AS state,
         current_weight,ease_factor,cycle_count,interval_days,due_date
-        FROM block_progress WHERE user_id=? ORDER BY block_id LIMIT 50",
+        FROM block_progress WHERE user_id=? ORDER BY block_id LIMIT ? OFFSET ?",
     )
     .bind(id)
+    .bind(progress_page.limit())
+    .bind(progress_page.offset())
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
     Ok(LearnerDetails {
+        progress_meta: progress_page.meta(progress_total as u64),
+        sessions_meta: sessions_page.meta(sessions_total as u64),
+        modules_meta: modules_page.meta(modules_total as u64),
         stats,
         settings,
         modules,
@@ -94,7 +124,11 @@ pub async fn save_settings(
     Ok(settings)
 }
 
-pub async fn module(db: &MySqlPool, id: u64) -> sqlx::Result<ModuleDetails> {
+pub async fn module(
+    db: &MySqlPool,
+    id: u64,
+    page: crate::common::pagination::Pagination,
+) -> sqlx::Result<ModuleDetails> {
     let mut tx = db.begin().await?;
     let module = sqlx::query_as("SELECT * FROM modules WHERE module_id=?")
         .bind(id)
@@ -104,29 +138,35 @@ pub async fn module(db: &MySqlPool, id: u64) -> sqlx::Result<ModuleDetails> {
         .bind(id)
         .fetch_optional(&mut *tx)
         .await?;
-    let decks =
-        sqlx::query_as("SELECT * FROM module_decks WHERE module_id=? ORDER BY deck_id LIMIT 100")
-            .bind(id)
-            .fetch_all(&mut *tx)
-            .await?;
-    let lessons =
-        sqlx::query_as("SELECT * FROM lessons WHERE module_id=? ORDER BY position LIMIT 100")
-            .bind(id)
-            .fetch_all(&mut *tx)
-            .await?;
+    let decks = sqlx::query_as("SELECT * FROM module_decks WHERE module_id=? ORDER BY deck_id")
+        .bind(id)
+        .fetch_all(&mut *tx)
+        .await?;
+    let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM lessons WHERE module_id=?")
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+    let lessons = sqlx::query_as(
+        "SELECT * FROM lessons WHERE module_id=? ORDER BY position,lesson_id LIMIT ? OFFSET ?",
+    )
+    .bind(id)
+    .bind(page.limit())
+    .bind(page.offset())
+    .fetch_all(&mut *tx)
+    .await?;
     let tasks = sqlx::query_as(
         "SELECT t.*
         FROM lesson_tasks t
-        JOIN lessons l USING(lesson_id)
-        WHERE l.module_id=?
-        ORDER BY l.position, t.position
-        LIMIT 1500",
+        JOIN (SELECT lesson_id,position FROM lessons WHERE module_id=? ORDER BY position,lesson_id LIMIT ? OFFSET ?) l USING(lesson_id) ORDER BY l.position,t.position",
     )
     .bind(id)
+    .bind(page.limit())
+    .bind(page.offset())
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
     Ok(ModuleDetails {
+        lessons_meta: page.meta(total as u64),
         module,
         exam,
         decks,
@@ -135,9 +175,17 @@ pub async fn module(db: &MySqlPool, id: u64) -> sqlx::Result<ModuleDetails> {
     })
 }
 
-pub async fn answers(db: &MySqlPool, id: u64, page: Pagination) -> sqlx::Result<Vec<Answer>> {
+pub async fn answers(
+    db: &MySqlPool,
+    id: u64,
+    page: Pagination,
+) -> sqlx::Result<crate::common::pagination::Page<Answer>> {
     let mut tx = db.begin().await?;
     sqlx::query_scalar::<_, u64>("SELECT session_id FROM study_sessions WHERE session_id=?")
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+    let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM answers WHERE session_id=?")
         .bind(id)
         .fetch_one(&mut *tx)
         .await?;
@@ -150,5 +198,5 @@ pub async fn answers(db: &MySqlPool, id: u64, page: Pagination) -> sqlx::Result<
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(answers)
+    Ok(page.finish(answers, total as u64))
 }

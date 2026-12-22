@@ -8,10 +8,6 @@ import type {
     AddRolePermissionsPayload,
 } from '../../services/rbac/types'
 
-export function useAllRoles() {
-    return useResource(rbac.listAllRoles)
-}
-
 export function useRoles() {
     const list = usePagination(rbac.listRoles)
     const mutation = useMutation(list.reload)

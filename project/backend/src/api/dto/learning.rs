@@ -124,6 +124,9 @@ pub struct StartedModule {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LearnerModule {
+    pub lessons_meta: crate::common::pagination::PaginationMeta,
+    pub completed_lessons: i64,
+    pub next_lesson: Option<LearnerLessonSummary>,
     pub module_id: u64,
     pub title: String,
     pub lessons: Vec<LearnerLessonSummary>,
@@ -154,6 +157,7 @@ pub struct LearnerLesson {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LessonPreview {
+    pub words_meta: crate::common::pagination::PaginationMeta,
     pub module_id: u64,
     pub module_title: String,
     pub lesson_id: u64,
@@ -172,6 +176,8 @@ pub struct LessonPreviewWord {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LearningHistory {
+    pub sessions_meta: crate::common::pagination::PaginationMeta,
+    pub exam_attempts_meta: crate::common::pagination::PaginationMeta,
     pub module_id: u64,
     pub sessions: Vec<LearningHistorySession>,
     pub exam_attempts: Vec<ExamAttemptHistory>,
@@ -402,6 +408,9 @@ impl From<learning::BlockProgress> for BlockProgressDto {
 impl From<learning::LearnerModule> for LearnerModule {
     fn from(model: learning::LearnerModule) -> Self {
         Self {
+            lessons_meta: model.lessons_meta,
+            completed_lessons: model.completed_lessons,
+            next_lesson: model.next_lesson.map(Into::into),
             module_id: model.module_id,
             title: model.title,
             lessons: model.lessons.into_iter().map(Into::into).collect(),
@@ -448,6 +457,7 @@ impl From<learning::LessonPreview> for LessonPreview {
             lesson_count: model.lesson_count,
             source_code: model.source_code,
             target_code: model.target_code,
+            words_meta: model.words_meta,
             words: model.words.into_iter().map(Into::into).collect(),
         }
     }
@@ -465,6 +475,8 @@ impl From<learning::LessonPreviewWord> for LessonPreviewWord {
 impl From<learning::LearningHistory> for LearningHistory {
     fn from(model: learning::LearningHistory) -> Self {
         Self {
+            sessions_meta: model.sessions_meta,
+            exam_attempts_meta: model.exam_attempts_meta,
             module_id: model.module_id,
             sessions: model.sessions.into_iter().map(Into::into).collect(),
             exam_attempts: model.exam_attempts.into_iter().map(Into::into).collect(),
@@ -591,6 +603,33 @@ impl From<study::StartedModule> for StartedModule {
         Self {
             module_id: model.module_id,
             preview: model.preview.into(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct ModuleProgress {
+    pub module_id: u64,
+    pub title: String,
+    pub lesson_count: i64,
+    pub completed_lessons: i64,
+    pub next_position: Option<u32>,
+}
+impl From<learning::ModuleProgress> for ModuleProgress {
+    fn from(value: learning::ModuleProgress) -> Self {
+        let learning::ModuleProgress {
+            module_id,
+            title,
+            lesson_count,
+            completed_lessons,
+            next_position,
+        } = value;
+        Self {
+            module_id,
+            title,
+            lesson_count,
+            completed_lessons,
+            next_position,
         }
     }
 }

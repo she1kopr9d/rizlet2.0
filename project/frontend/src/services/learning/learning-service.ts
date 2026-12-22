@@ -19,7 +19,7 @@ export {
     type ExamAttempt,
     type ExamFinished,
     type LearnerLesson,
-    type LearnerModule,
+    type ModuleProgress,
     type LearnerTask,
     type LearnerTaskAnswer,
     type LessonResult,
@@ -29,8 +29,4 @@ export {
 } from '../../api/learning'
 export { TimedTask } from './TimedTask'
 
-import { listMine } from '../decks/deck-service'
-
-export function listDecks(signal?: AbortSignal) {
-    return listMine({ page: 1, per_page: 100 }, signal)
-}
+export { listAvailable as listDecks } from '../decks/deck-service'

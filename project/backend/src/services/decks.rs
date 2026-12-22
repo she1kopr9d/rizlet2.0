@@ -111,8 +111,9 @@ pub async fn mine(
     state: &AppState,
     user_id: u64,
     pagination: Pagination,
+    available: bool,
 ) -> Result<Page<UserDeckSummary>, ServiceError> {
-    Ok(user_decks::my_decks(&state.db, user_id, pagination).await?)
+    Ok(user_decks::my_decks(&state.db, user_id, pagination, available).await?)
 }
 
 pub async fn browse(
@@ -175,8 +176,9 @@ pub async fn detail(
     state: &AppState,
     user_id: u64,
     deck_id: u64,
+    page: crate::common::pagination::Pagination,
 ) -> Result<UserDeckDetails, ServiceError> {
-    user_decks::detail(&state.db, user_id, deck_id)
+    user_decks::detail(&state.db, user_id, deck_id, page)
         .await
         .map_err(map_db_error)
 }
@@ -254,4 +256,13 @@ pub async fn delete_deck(state: &AppState, user_id: u64, deck_id: u64) -> Result
     user_decks::delete_owned_deck(&state.db, user_id, deck_id)
         .await
         .map_err(map_db_error)
+}
+
+pub async fn words(
+    state: &AppState,
+    id: u64,
+    page: Pagination,
+    filter: &CatalogFilter,
+) -> Result<Page<crate::models::content::WordRow>, ServiceError> {
+    Ok(user_decks::words(&state.db, id, page, filter).await?)
 }

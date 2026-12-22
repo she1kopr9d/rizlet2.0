@@ -11,7 +11,8 @@ import {
     Loader,
     buttonClass,
 } from '../../../components/ui'
-import { useAllPermissions } from '../../../hooks/rbac/usePermissions'
+import { useRolePermissions } from '../../../hooks/rbac/useAssignments'
+import { PageControls } from '../../../components/ui/PageControls'
 import { useRole } from '../../../hooks/rbac/useRoles'
 import s from './Rbac.module.css'
 
@@ -19,7 +20,7 @@ export default function RoleDetailPage() {
     const { id } = useParams()
     const roleId = Number(id)
     const roles = useRole(roleId)
-    const permissions = useAllPermissions()
+    const permissions = useRolePermissions(roleId)
 
     const role = roles.data
 
@@ -46,8 +47,10 @@ export default function RoleDetailPage() {
         if (await roles.rename({ verbose_name: name.trim() })) setDraft(null)
     }
 
-    const available = (permissions.data ?? []).filter((p) => !role.permissions.includes(p.code))
-
+    const available = permissions.available.data
+    async function update(action: Promise<boolean>) {
+        if (await action) permissions.reload()
+    }
     return (
         <section className={s.page}>
             <header className={s.header}>
@@ -80,25 +83,22 @@ export default function RoleDetailPage() {
             </form>
 
             <h2 className={s.sectionTitle}>Права роли</h2>
-            {role.permissions.length === 0 ? (
+            {permissions.assigned.data.length === 0 ? (
                 <EmptyState compact title="Права не назначены" />
             ) : (
                 <ListGroup>
-                    {role.permissions.map((code) => (
+                    {permissions.assigned.data.map(({ code, verbose_name }) => (
                         <ListRow
                             key={code}
                             title={code}
-                            subtitle={
-                                permissions.data?.find((permission) => permission.code === code)
-                                    ?.verbose_name
-                            }
+                            subtitle={verbose_name}
                             trailing={
                                 <Button
                                     variant="ghost"
                                     size="sm"
                                     disabled={busy}
                                     aria-label={`Убрать право ${code}`}
-                                    onClick={() => roles.removePermission(code)}
+                                    onClick={() => update(roles.removePermission(code))}
                                 >
                                     Убрать
                                 </Button>
@@ -108,6 +108,10 @@ export default function RoleDetailPage() {
                 </ListGroup>
             )}
 
+            <PageControls
+                meta={permissions.assigned.meta}
+                onChange={permissions.assigned.setPage}
+            />
             <h2 className={s.sectionTitle}>Добавить права</h2>
             {available.length === 0 ? (
                 <EmptyState compact title="Все права уже назначены" />
@@ -125,7 +129,7 @@ export default function RoleDetailPage() {
                                     disabled={busy}
                                     aria-label={`Добавить право ${permission.code}`}
                                     onClick={() =>
-                                        roles.addPermissions({ codes: [permission.code] })
+                                        update(roles.addPermissions({ codes: [permission.code] }))
                                     }
                                 >
                                     Добавить
@@ -135,6 +139,10 @@ export default function RoleDetailPage() {
                     ))}
                 </ListGroup>
             )}
+            <PageControls
+                meta={permissions.available.meta}
+                onChange={permissions.available.setPage}
+            />
         </section>
     )
 }

@@ -1,3 +1,5 @@
+import { PagedList } from '../../components/ui/PagedList'
+import { PageControls } from '../../components/ui/PageControls'
 import { useCallback, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
@@ -138,34 +140,44 @@ export default function MaterialsPage() {
                             <h3>Языки</h3>
                             <span>{languages.length}</span>
                         </div>
-                        <div className={s.languageList}>
-                            {languages.map((language) => (
-                                <div className={s.languageRow} key={language.code}>
-                                    <span className={s.languageCode}>
-                                        {language.code.toUpperCase()}
-                                    </span>
-                                    <span>{language.name}</span>
-                                    <span className={s.languageNative}>{language.native_name}</span>
+                        <PagedList items={languages}>
+                            {(rows) => (
+                                <div className={s.languageList}>
+                                    {rows.map((language) => (
+                                        <div className={s.languageRow} key={language.code}>
+                                            <span className={s.languageCode}>
+                                                {language.code.toUpperCase()}
+                                            </span>
+                                            <span>{language.name}</span>
+                                            <span className={s.languageNative}>
+                                                {language.native_name}
+                                            </span>
+                                        </div>
+                                    ))}
                                 </div>
-                            ))}
-                        </div>
+                            )}
+                        </PagedList>
                     </div>
                     <div className={s.referenceCard}>
                         <div className={s.referenceHeading}>
                             <h3>Темы каталога</h3>
                             <span>{data.tags.length}</span>
                         </div>
-                        <div className={s.tagList}>
-                            {data.tags.length ? (
-                                data.tags.map((tag) => (
-                                    <span className={s.referenceTag} key={tag.slug}>
-                                        {tag.name}
-                                    </span>
-                                ))
-                            ) : (
-                                <p>Пока нет тем</p>
+                        <PagedList items={data.tags}>
+                            {(rows) => (
+                                <div className={s.tagList}>
+                                    {data.tags.length ? (
+                                        rows.map((tag) => (
+                                            <span className={s.referenceTag} key={tag.slug}>
+                                                {tag.name}
+                                            </span>
+                                        ))
+                                    ) : (
+                                        <p>Пока нет тем</p>
+                                    )}
+                                </div>
                             )}
-                        </div>
+                        </PagedList>
                         {editable && (
                             <EditForm
                                 title="Добавить тему"
@@ -197,7 +209,7 @@ export function MaterialDetailPage() {
     const [deleting, setDeleting] = useState(false)
     const [deleteError, setDeleteError] = useState('')
     const load = useCallback((signal: AbortSignal) => getDeck(id, page, signal), [id, page])
-    const resource = useResource(load)
+    const resource = useResource(load, { keepPreviousFor: id })
     const catalog = useResource(getCatalog)
     const editable = useSessionProfile()?.permissions.includes('content.manage')
     const data = resource.data
@@ -254,11 +266,15 @@ export function MaterialDetailPage() {
                             {deleteError}
                         </Alert>
                     )}
-                    <div className={s.chips}>
-                        {data.tags.map((t) => (
-                            <span key={t.slug}>{t.name}</span>
-                        ))}
-                    </div>
+                    <PagedList items={data.tags}>
+                        {(rows) => (
+                            <div className={s.chips}>
+                                {rows.map((t) => (
+                                    <span key={t.slug}>{t.name}</span>
+                                ))}
+                            </div>
+                        )}
+                    </PagedList>
                     {data.cards.length ? (
                         <ListGroup>
                             {data.cards.map((card) => (
@@ -280,18 +296,7 @@ export function MaterialDetailPage() {
                             }
                         />
                     )}
-                    <div className={s.formRow}>
-                        <Button disabled={page === 1} onClick={() => setPage((n) => n - 1)}>
-                            Назад
-                        </Button>
-                        <span>Страница {page}</span>
-                        <Button
-                            disabled={data.cards.length < 20}
-                            onClick={() => setPage((n) => n + 1)}
-                        >
-                            Далее
-                        </Button>
-                    </div>
+                    <PageControls meta={data.cards_meta} onChange={setPage} />
                     {editable && (
                         <div className={s.grid}>
                             <EditForm

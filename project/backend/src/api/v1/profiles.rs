@@ -55,14 +55,12 @@ pub struct MyActivityResponse {
 async fn get_public_decks(
     State(state): State<AppState>,
     Path(username): Path<String>,
-) -> ApiResult<Vec<PublicDeckResponse>> {
-    Ok(ApiResponse::ok(
-        profiles::public_decks(&state, &username)
-            .await?
-            .into_iter()
-            .map(Into::into)
-            .collect(),
-    ))
+    page: crate::common::pagination::Pagination,
+) -> crate::api::response::PaginatedResult<PublicDeckResponse> {
+    Ok(profiles::public_decks(&state, &username, page)
+        .await?
+        .map(Into::into)
+        .into())
 }
 
 async fn get_profile(

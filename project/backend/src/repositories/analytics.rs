@@ -146,7 +146,12 @@ pub async fn users(
     Ok(pagination.finish(items, total as u64))
 }
 
-pub async fn user(pool: &MySqlPool, user_id: u64, days: u32) -> sqlx::Result<Option<UserDetail>> {
+pub async fn user(
+    pool: &MySqlPool,
+    user_id: u64,
+    days: u32,
+    page: crate::common::pagination::Pagination,
+) -> sqlx::Result<Option<UserDetail>> {
     let start = since(days);
     let user = sqlx::query_as::<_, UserSummary>(
         "SELECT u.user_id AS id, u.username, u.display_name, u.created_at,
@@ -189,6 +194,16 @@ pub async fn user(pool: &MySqlPool, user_id: u64, days: u32) -> sqlx::Result<Opt
     .bind(start)
     .fetch_all(pool)
     .await?;
+    let mut tx = pool.begin().await?;
+    let total: i64 = sqlx::query_scalar(
+        "SELECT COUNT(DISTINCT b.card_id) FROM answers a
+        JOIN study_sessions ss ON ss.session_id=a.session_id JOIN blocks b ON b.block_id=a.block_id
+        WHERE ss.user_id=? AND a.answered_at>=? AND NOT a.is_correct",
+    )
+    .bind(user_id)
+    .bind(start)
+    .fetch_one(&mut *tx)
+    .await?;
     let difficult_cards = sqlx::query_as::<_, DifficultCard>(
         "SELECT b.card_id,
                 COALESCE((SELECT asset.body FROM blocks card_block
@@ -205,15 +220,18 @@ pub async fn user(pool: &MySqlPool, user_id: u64, days: u32) -> sqlx::Result<Opt
          WHERE ss.user_id=? AND a.answered_at >= ?
          GROUP BY b.card_id
          HAVING errors > 0
-         ORDER BY errors DESC, attempts DESC
-         LIMIT 10",
+         ORDER BY errors DESC, attempts DESC,b.card_id
+         LIMIT ? OFFSET ?",
     )
     .bind(user_id)
     .bind(start)
-    .fetch_all(pool)
+    .bind(page.limit())
+    .bind(page.offset())
+    .fetch_all(&mut *tx)
     .await?;
-
+    tx.commit().await?;
     Ok(Some(UserDetail {
+        difficult_cards_meta: page.meta(total as u64),
         user,
         period_days: days,
         daily,

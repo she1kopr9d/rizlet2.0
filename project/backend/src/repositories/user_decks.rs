@@ -29,15 +29,20 @@ pub async fn my_decks(
     db: &MySqlPool,
     user: u64,
     page: Pagination,
+    available: bool,
 ) -> sqlx::Result<Page<UserDeckSummary>> {
-    let filter = "WHERE d.owner_id=?
+    let filter = "WHERE (d.owner_id=?
         OR EXISTS(SELECT 1
         FROM deck_subscriptions s
         WHERE s.deck_id=d.deck_id
-            AND s.user_id=?)";
+            AND s.user_id=?)) AND (?=0 OR NOT EXISTS(
+        SELECT 1 FROM module_decks md JOIN modules m USING(module_id)
+        WHERE md.deck_id=d.deck_id AND m.user_id=?))";
     let mut tx = db.begin().await?;
     let count: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM decks d {filter}"))
         .bind(user)
+        .bind(user)
+        .bind(available)
         .bind(user)
         .fetch_one(&mut *tx)
         .await?;
@@ -47,6 +52,8 @@ pub async fn my_decks(
         .bind(user)
         .bind(user)
         .bind(user)
+        .bind(user)
+        .bind(available)
         .bind(user)
         .bind(page.limit())
         .bind(page.offset())
@@ -106,7 +113,7 @@ pub async fn browse(
         .fetch_one(&mut *tx)
         .await?;
     let order = if filter.sort.as_deref() == Some("popular") {
-        "(SELECT COUNT(*) FROM deck_subscriptions s WHERE s.deck_id=d.deck_id) DESC,d.created_at DESC"
+        "(SELECT COUNT(*) FROM deck_subscriptions s WHERE s.deck_id=d.deck_id) DESC,d.created_at DESC,d.deck_id DESC"
     } else {
         "d.created_at DESC,d.deck_id DESC"
     };
@@ -318,7 +325,12 @@ pub async fn fork(db: &MySqlPool, user: u64, id: u64) -> sqlx::Result<u64> {
     Ok(new)
 }
 
-pub async fn detail(db: &MySqlPool, user: u64, id: u64) -> sqlx::Result<UserDeckDetails> {
+pub async fn detail(
+    db: &MySqlPool,
+    user: u64,
+    id: u64,
+    page: crate::common::pagination::Pagination,
+) -> sqlx::Result<UserDeckDetails> {
     let mut tx = db.begin().await?;
     let sql = format!(
         "{SUMMARY}
@@ -338,22 +350,24 @@ pub async fn detail(db: &MySqlPool, user: u64, id: u64) -> sqlx::Result<UserDeck
         .bind(user)
         .fetch_one(&mut *tx)
         .await?;
-    let cards=sqlx::query_as(
+    let cards = sqlx::query_as(
         "SELECT c.card_id, c.position, MAX(CASE WHEN b.position=1 THEN a.body END) term, MAX(CASE WHEN b.position=2 THEN a.body END) translation
         FROM cards c
         LEFT JOIN blocks b USING(card_id)
         LEFT JOIN assets a USING(asset_id)
         WHERE c.deck_id=?
         GROUP BY c.card_id, c.position
-        ORDER BY c.position
-        LIMIT 500",
+        ORDER BY c.position,c.card_id LIMIT ? OFFSET ?",
     )
-        .bind(id)
-        .fetch_all(&mut *tx)
-        .await?;
+    .bind(id)
+    .bind(page.limit())
+    .bind(page.offset())
+    .fetch_all(&mut *tx)
+    .await?;
     let editable = deck.owner_id == user;
     tx.commit().await?;
     Ok(UserDeckDetails {
+        cards_meta: page.meta(deck.card_count as u64),
         deck,
         cards,
         editable,
@@ -631,4 +645,53 @@ pub async fn update_metadata(
   .execute(&mut *tx)
   .await?;
     tx.commit().await
+}
+
+pub async fn words(
+    db: &MySqlPool,
+    user: u64,
+    page: Pagination,
+    filter: &CatalogFilter,
+) -> sqlx::Result<Page<crate::models::content::WordRow>> {
+    let source = filter.source.as_deref().unwrap_or_default();
+    let target = filter.target.as_deref().unwrap_or_default();
+    let search = filter.q.as_deref().unwrap_or_default().trim();
+    let from = "FROM decks d JOIN cards c USING(deck_id)
+        LEFT JOIN blocks b ON b.card_id=c.card_id AND b.position=1
+        LEFT JOIN assets a ON a.asset_id=b.asset_id
+        LEFT JOIN blocks t ON t.card_id=c.card_id AND t.position=2
+        LEFT JOIN assets z ON z.asset_id=t.asset_id
+        WHERE (d.owner_id=? OR EXISTS(SELECT 1 FROM deck_subscriptions s WHERE s.deck_id=d.deck_id AND s.user_id=?))
+        AND (?='' OR d.source_code=?) AND (?='' OR d.target_code=?)
+        AND (?='' OR LOCATE(LOWER(?),LOWER(CONCAT_WS(' ',a.body,z.body,d.title)))>0)";
+    let mut tx = db.begin().await?;
+    let total: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) {from}"))
+        .bind(user)
+        .bind(user)
+        .bind(source)
+        .bind(source)
+        .bind(target)
+        .bind(target)
+        .bind(search)
+        .bind(search)
+        .fetch_one(&mut *tx)
+        .await?;
+    let items = sqlx::query_as(&format!(
+        "SELECT c.card_id,c.position,a.body term,z.body translation,d.deck_id,d.title,d.source_code,d.target_code {from}
+        ORDER BY d.created_at DESC,d.deck_id DESC,c.position,c.card_id LIMIT ? OFFSET ?"
+    ))
+    .bind(user)
+    .bind(user)
+    .bind(source)
+    .bind(source)
+    .bind(target)
+    .bind(target)
+    .bind(search)
+    .bind(search)
+    .bind(page.limit())
+    .bind(page.offset())
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(page.finish(items, total as u64))
 }

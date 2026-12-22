@@ -98,6 +98,9 @@ pub struct BlockProgress {
 
 #[derive(Debug)]
 pub struct LearnerModule {
+    pub lessons_meta: crate::common::pagination::PaginationMeta,
+    pub completed_lessons: i64,
+    pub next_lesson: Option<LearnerLessonSummary>,
     pub module_id: u64,
     pub title: String,
     pub lessons: Vec<LearnerLessonSummary>,
@@ -128,6 +131,7 @@ pub struct LearnerLesson {
 
 #[derive(Debug)]
 pub struct LessonPreview {
+    pub words_meta: crate::common::pagination::PaginationMeta,
     pub module_id: u64,
     pub module_title: String,
     pub lesson_id: u64,
@@ -146,6 +150,8 @@ pub struct LessonPreviewWord {
 
 #[derive(Debug)]
 pub struct LearningHistory {
+    pub sessions_meta: crate::common::pagination::PaginationMeta,
+    pub exam_attempts_meta: crate::common::pagination::PaginationMeta,
     pub module_id: u64,
     pub sessions: Vec<LearningHistorySession>,
     pub exam_attempts: Vec<ExamAttemptHistory>,
@@ -290,6 +296,9 @@ pub struct LessonResult {
 
 #[derive(Debug)]
 pub struct LearnerDetails {
+    pub modules_meta: crate::common::pagination::PaginationMeta,
+    pub sessions_meta: crate::common::pagination::PaginationMeta,
+    pub progress_meta: crate::common::pagination::PaginationMeta,
     pub stats: UserStats,
     pub settings: LearningSettings,
     pub modules: Vec<Module>,
@@ -299,6 +308,7 @@ pub struct LearnerDetails {
 
 #[derive(Debug)]
 pub struct ModuleDetails {
+    pub lessons_meta: crate::common::pagination::PaginationMeta,
     pub module: Module,
     pub exam: Option<Exam>,
     pub decks: Vec<ModuleDeck>,
@@ -307,14 +317,12 @@ pub struct ModuleDetails {
 }
 
 #[derive(FromRow)]
-pub struct LearnerModuleLesson {
+pub struct ModuleProgress {
     pub module_id: u64,
     pub title: String,
-    pub lesson_id: Option<u64>,
-    pub position: Option<u32>,
-    pub task_count: Option<i64>,
-    pub completed: Option<bool>,
-    pub is_available: Option<bool>,
+    pub lesson_count: i64,
+    pub completed_lessons: i64,
+    pub next_position: Option<u32>,
 }
 
 #[derive(FromRow)]

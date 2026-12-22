@@ -78,18 +78,31 @@ pub async fn public_activity_days(
 pub async fn find_public_decks(
     pool: &MySqlPool,
     username: &str,
-) -> sqlx::Result<Vec<crate::models::user::PublicDeck>> {
-    sqlx::query_as(
+    page: crate::common::pagination::Pagination,
+) -> sqlx::Result<crate::common::pagination::Page<crate::models::user::PublicDeck>> {
+    let mut tx = pool.begin().await?;
+    let total: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM decks d JOIN users u ON u.user_id=d.creator_id
+         WHERE u.username=? AND d.owner_id=u.user_id AND d.is_public=1",
+    )
+    .bind(username)
+    .fetch_one(&mut *tx)
+    .await?;
+    let items = sqlx::query_as(
         "SELECT d.deck_id,d.title,d.source_code,d.target_code,
         (SELECT COUNT(*) FROM cards c WHERE c.deck_id=d.deck_id) card_count,
         COALESCE((SELECT GROUP_CONCAT(t.name ORDER BY t.name SEPARATOR ', ') FROM deck_tags dt JOIN tags t USING(slug) WHERE dt.deck_id=d.deck_id),'') tags
         FROM decks d JOIN users u ON u.user_id=d.creator_id
         WHERE u.username=? AND d.owner_id=u.user_id AND d.is_public=1
-        ORDER BY d.created_at DESC,d.deck_id DESC LIMIT 8",
+        ORDER BY d.created_at DESC,d.deck_id DESC LIMIT ? OFFSET ?",
     )
-        .bind(username)
-        .fetch_all(pool)
-        .await
+    .bind(username)
+    .bind(page.limit())
+    .bind(page.offset())
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(page.finish(items, total as u64))
 }
 
 pub async fn find_by_email(pool: &MySqlPool, email: &str) -> sqlx::Result<Option<User>> {

@@ -16,8 +16,7 @@ export {
 
 export async function loadProfile(username?: string) {
     const name = username ?? (await me_request()).username
-    const [profile, decks] = await Promise.all([get_public_profile(name), get_public_decks(name)])
-    return { profile, decks }
+    return get_public_profile(name)
 }
 
 export async function loadProfileActivity(username?: string) {
@@ -25,3 +24,5 @@ export async function loadProfileActivity(username?: string) {
     const days = await get_public_activity(username)
     return { days, max_day_streak: 0 }
 }
+
+export { get_public_decks as listProfileDecks }

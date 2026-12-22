@@ -25,13 +25,3 @@ export type PageLoader<T> = (
     params: PaginationParams,
     signal?: AbortSignal,
 ) => Promise<PaginatedResponse<T>>
-
-export async function collectPages<T>(load: PageLoader<T>, signal: AbortSignal) {
-    const items: T[] = []
-    for (let page = 1; ; page++) {
-        signal.throwIfAborted()
-        const result = await load({ page, per_page: 100 }, signal)
-        items.push(...result.data)
-        if (!result.meta.has_next) return items
-    }
-}

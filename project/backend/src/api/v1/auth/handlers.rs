@@ -121,19 +121,17 @@ pub async fn logout(
 pub async fn sessions(
     State(state): State<AppState>,
     user: CurrentUser,
-) -> ApiResult<Vec<SessionResponse>> {
-    let sessions = auth_service::sessions(&state, user.id).await?;
-    Ok(ApiResponse::ok(
-        sessions
-            .into_iter()
-            .map(|session| SessionResponse {
-                current: user.session_id == Some(session.id),
-                id: session.id,
-                created_at: session.created_at,
-                expires_at: session.expires_at,
-            })
-            .collect(),
-    ))
+    page: crate::common::pagination::Pagination,
+) -> crate::api::response::PaginatedResult<SessionResponse> {
+    let sessions = auth_service::sessions(&state, user.id, page).await?;
+    Ok(sessions
+        .map(|session| SessionResponse {
+            current: user.session_id == Some(session.id),
+            id: session.id,
+            created_at: session.created_at,
+            expires_at: session.expires_at,
+        })
+        .into())
 }
 
 pub async fn revoke_session(

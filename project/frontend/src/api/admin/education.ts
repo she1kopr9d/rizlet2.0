@@ -1,3 +1,4 @@
+import type { PaginationMeta } from '../contracts'
 import { get_auth_client } from '../../services/_token_service'
 
 export type Language = { code: string; name: string; native_name: string }
@@ -12,6 +13,7 @@ export type Deck = {
     is_public: boolean
 }
 export type DeckDetails = {
+    cards_meta: PaginationMeta
     deck: Deck
     tags: Tag[]
     subscriber_count: number
@@ -33,6 +35,9 @@ export type Settings = {
 }
 type Module = { module_id: number; title: string; position: number; iterations: number }
 export type Learner = {
+    modules_meta: PaginationMeta
+    sessions_meta: PaginationMeta
+    progress_meta: PaginationMeta
     stats: Stats
     settings: Settings
     modules: Module[]
@@ -47,6 +52,7 @@ export type Learner = {
     progress: { block_id: number; state: string; current_weight: string; due_date: string | null }[]
 }
 export type ModuleDetails = {
+    lessons_meta: PaginationMeta
     module: Module
     exam: { pass_threshold: string } | null
     decks: { deck_id: number }[]
@@ -62,8 +68,12 @@ export type Answer = {
     quality: string
 }
 
-export async function adminGet<T>(path: string, signal: AbortSignal) {
-    return (await get_auth_client()).get<T>('/admin' + path, { signal })
+export async function adminGet<T>(
+    path: string,
+    signal: AbortSignal,
+    params?: Record<string, number>,
+) {
+    return (await get_auth_client()).get<T>('/admin' + path, { signal, params })
 }
 export async function adminWrite<T = void>(method: 'post' | 'put', path: string, body?: unknown) {
     return (await get_auth_client())[method]<T>('/admin' + path, body)
@@ -73,4 +83,12 @@ export async function adminDelete(path: string) {
 }
 export async function deckPage(page: number, signal: AbortSignal) {
     return (await get_auth_client()).getPage<Deck>('/admin/decks', { page, per_page: 15 }, signal)
+}
+
+export async function answerPage(id: number, page: number, signal: AbortSignal) {
+    return (await get_auth_client()).getPage<Answer>(
+        `/admin/learning/sessions/${id}/answers`,
+        { page, per_page: 20 },
+        signal,
+    )
 }

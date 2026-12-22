@@ -6,7 +6,7 @@ pub struct Pagination {
     per_page: u32,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct PaginationMeta {
     pub page: u32,
     pub per_page: u32,
@@ -41,6 +41,10 @@ impl Pagination {
         Ok(Self { page, per_page })
     }
 
+    pub fn for_list(self, number: Option<u32>) -> Result<Self, crate::common::error::ServiceError> {
+        Self::new(number.unwrap_or(self.page), self.per_page)
+            .map_err(|(_, msg)| crate::common::error::ServiceError::Validation(msg.into()))
+    }
     pub fn limit(self) -> u32 {
         self.per_page
     }
@@ -50,17 +54,20 @@ impl Pagination {
     }
 
     pub fn finish<T>(self, items: Vec<T>, total: u64) -> Page<T> {
-        let total_pages = total.div_ceil(u64::from(self.per_page));
         Page {
             items,
-            meta: PaginationMeta {
-                page: self.page,
-                per_page: self.per_page,
-                total,
-                total_pages,
-                has_prev: self.page > 1,
-                has_next: u64::from(self.page) < total_pages,
-            },
+            meta: self.meta(total),
+        }
+    }
+    pub fn meta(self, total: u64) -> PaginationMeta {
+        let total_pages = total.div_ceil(u64::from(self.per_page));
+        PaginationMeta {
+            page: self.page,
+            per_page: self.per_page,
+            total,
+            total_pages,
+            has_prev: self.page > 1,
+            has_next: u64::from(self.page) < total_pages,
         }
     }
 }

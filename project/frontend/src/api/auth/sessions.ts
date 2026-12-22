@@ -1,3 +1,4 @@
+import type { PaginationParams } from '../contracts'
 import { get_auth_client } from '../../services/_token_service'
 
 export interface UserSession {
@@ -7,9 +8,9 @@ export interface UserSession {
     current: boolean
 }
 
-export async function list_sessions(signal?: AbortSignal): Promise<UserSession[]> {
+export async function list_sessions(params: PaginationParams, signal?: AbortSignal) {
     const client = await get_auth_client()
-    return client.get<UserSession[]>('/auth/sessions', { signal })
+    return client.getPage<UserSession>('/auth/sessions', params, signal)
 }
 
 export async function revoke_session(sessionId: number): Promise<void> {

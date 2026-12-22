@@ -71,6 +71,7 @@ pub struct DifficultCard {
 
 #[derive(Debug, Serialize)]
 pub struct UserDetail {
+    pub difficult_cards_meta: crate::common::pagination::PaginationMeta,
     pub user: UserSummary,
     pub period_days: u32,
     pub daily: Vec<UserDaily>,

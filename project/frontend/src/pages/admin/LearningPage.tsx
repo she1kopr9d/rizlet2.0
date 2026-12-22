@@ -1,3 +1,5 @@
+import { PagedList } from '../../components/ui/PagedList'
+import { PageControls } from '../../components/ui/PageControls'
 import { useCallback, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Alert, Button, EmptyState, ListGroup, ListRow, Loader } from '../../components/ui'
@@ -45,8 +47,9 @@ const counters = [
 ] as const
 
 function LearnerPage({ id, editable }: { id: string; editable: boolean }) {
-    const load = useCallback((signal: AbortSignal) => getLearner(id, signal), [id])
-    const result = useResource(load)
+    const [pages, setPages] = useState({ modules_page: 1, sessions_page: 1, progress_page: 1 })
+    const load = useCallback((signal: AbortSignal) => getLearner(id, signal, pages), [id, pages])
+    const result = useResource(load, { keepPreviousFor: id })
     const data = result.data
     const [detail, setDetail] = useState<{ kind: 'modules' | 'sessions'; id: number }>()
     return (
@@ -180,7 +183,7 @@ function LearnerPage({ id, editable }: { id: string; editable: boolean }) {
                     </div>
                     <div className={s.grid}>
                         <section className={s.card}>
-                            <h3>Первые 50 модулей</h3>
+                            <h3>Модули</h3>
                             {data.modules.length ? (
                                 <ListGroup>
                                     {data.modules.map((m) => (
@@ -207,9 +210,13 @@ function LearnerPage({ id, editable }: { id: string; editable: boolean }) {
                             ) : (
                                 <p>Модулей пока нет.</p>
                             )}
+                            <PageControls
+                                meta={data.modules_meta}
+                                onChange={(value) => setPages({ ...pages, modules_page: value })}
+                            />
                         </section>
                         <section className={s.card}>
-                            <h3>Последние 50 попыток</h3>
+                            <h3>Попытки</h3>
                             {data.sessions.length ? (
                                 <ListGroup>
                                     {data.sessions.map((session) => (
@@ -253,6 +260,10 @@ function LearnerPage({ id, editable }: { id: string; editable: boolean }) {
                             ) : (
                                 <p>Попыток пока нет.</p>
                             )}
+                            <PageControls
+                                meta={data.sessions_meta}
+                                onChange={(value) => setPages({ ...pages, sessions_page: value })}
+                            />
                         </section>
                     </div>
                     {detail && (
@@ -263,7 +274,7 @@ function LearnerPage({ id, editable }: { id: string; editable: boolean }) {
                         />
                     )}
                     <section className={s.card}>
-                        <h3>Прогресс по первым 50 блокам</h3>
+                        <h3>Прогресс по блокам</h3>
                         {data.progress.length ? (
                             <ListGroup>
                                 {data.progress.map((block) => (
@@ -277,6 +288,10 @@ function LearnerPage({ id, editable }: { id: string; editable: boolean }) {
                         ) : (
                             <p>Записей пока нет.</p>
                         )}
+                        <PageControls
+                            meta={data.progress_meta}
+                            onChange={(value) => setPages({ ...pages, progress_page: value })}
+                        />
                     </section>
                 </>
             )}
@@ -295,11 +310,13 @@ function LearningDetail({
     const load = useCallback(
         (signal: AbortSignal) =>
             detail.kind === 'modules'
-                ? getModule(detail.id, signal)
+                ? getModule(detail.id, page, signal)
                 : getAnswers(detail.id, page, signal),
         [detail.kind, detail.id, page],
     )
-    const item = useResource<ModuleDetails | Answer[]>(load)
+    const item = useResource<
+        ModuleDetails | import('../../api/contracts').PaginatedResponse<Answer>
+    >(load)
     return (
         <section className={s.card} aria-live="polite">
             <div className={s.sectionBar}>
@@ -310,11 +327,11 @@ function LearningDetail({
             </div>
             {item.loading && <Loader />}
             {item.error && <Alert tone="danger">{item.error}</Alert>}
-            {Array.isArray(item.data) ? (
+            {item.data && 'meta' in item.data ? (
                 <>
-                    {item.data.length ? (
+                    {item.data.data.length ? (
                         <ListGroup>
-                            {item.data.map((answer) => (
+                            {item.data.data.map((answer) => (
                                 <ListRow
                                     key={answer.sequence_no}
                                     title={answer.response_text ?? 'Без текстового ответа'}
@@ -326,21 +343,15 @@ function LearningDetail({
                     ) : (
                         <p>На этой странице ответов нет.</p>
                     )}
-                    <div className={s.formRow}>
-                        <Button disabled={page === 1} onClick={() => setPage((n) => n - 1)}>
-                            Назад
-                        </Button>
-                        <span>Страница {page}</span>
-                        <Button
-                            disabled={item.data.length < 20}
-                            onClick={() => setPage((n) => n + 1)}
-                        >
-                            Далее
-                        </Button>
-                    </div>
+                    <PageControls meta={item.data.meta} onChange={setPage} />
                 </>
             ) : (
-                item.data && <ModuleOutline data={item.data} />
+                item.data && (
+                    <>
+                        <ModuleOutline data={item.data} />
+                        <PageControls meta={item.data.lessons_meta} onChange={setPage} />
+                    </>
+                )
             )}
         </section>
     )
@@ -355,7 +366,9 @@ function ModuleOutline({ data }: { data: ModuleDetails }) {
             <p>
                 {data.module.title} · Порог экзамена {data.exam?.pass_threshold ?? '—'}
             </p>
-            <p>Словари {data.decks.map((d) => `№${d.deck_id}`).join(', ') || '—'}</p>
+            <PagedList items={data.decks}>
+                {(rows) => <p>Словари {rows.map((d) => `№${d.deck_id}`).join(', ') || '—'}</p>}
+            </PagedList>
             <ListGroup>
                 {data.lessons.map((l) => (
                     <ListRow

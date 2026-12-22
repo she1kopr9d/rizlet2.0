@@ -15,8 +15,9 @@ use rust_decimal::prelude::ToPrimitive;
 pub async fn due_queue(
     state: &AppState,
     user_id: u64,
-) -> Result<Vec<ReviewQueueItem>, ServiceError> {
-    review::due_queue(&state.db, user_id)
+    page: crate::common::pagination::Pagination,
+) -> Result<crate::common::pagination::Page<ReviewQueueItem>, ServiceError> {
+    review::due_queue(&state.db, user_id, page)
         .await
         .map_err(ServiceError::from)
 }

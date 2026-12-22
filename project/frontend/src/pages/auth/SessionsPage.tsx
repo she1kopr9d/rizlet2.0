@@ -1,3 +1,5 @@
+import { PageControls } from '../../components/ui/PageControls'
+import { usePagination } from '../../hooks/usePagination'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, MonitorSmartphone, RefreshCw, ShieldCheck } from 'lucide-react'
@@ -11,17 +13,14 @@ import {
     ListRow,
 } from '../../components/ui'
 import { Loader } from '../../components/ui/Feedback'
-import { useResource } from '../../hooks/useResource'
 import { formatDateTime } from '../../lib/format'
 import { logout_request } from '../../services/auth_service'
 import { list_sessions, revoke_session, type UserSession } from '../../services/auth_service'
 import s from './SessionsPage.module.css'
 
-const loadSessions = (signal: AbortSignal) => list_sessions(signal)
-
 export default function SessionsPage() {
     const navigate = useNavigate()
-    const sessions = useResource(loadSessions)
+    const sessions = usePagination(list_sessions)
     const [selected, setSelected] = useState<UserSession | null>(null)
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState<string>()
@@ -147,6 +146,7 @@ export default function SessionsPage() {
                 )}
             </section>
 
+            <PageControls meta={sessions.meta} onChange={sessions.setPage} />
             <ConfirmDialog
                 open={selected !== null}
                 onClose={() => !busy && setSelected(null)}

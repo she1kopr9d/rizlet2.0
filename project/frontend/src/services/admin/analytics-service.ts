@@ -45,6 +45,7 @@ export type UserSummary = {
     last_activity_at: string | null
 }
 type UserDetail = {
+    difficult_cards_meta: import('../../api/contracts').PaginationMeta
     user: UserSummary
     period_days: number
     daily: Daily[]
@@ -113,6 +114,6 @@ export function loadResearch(days: Period, signal: AbortSignal) {
     return adminGet<Research>(`/analytics/research?days=${days}`, signal)
 }
 
-export function loadUser(id: string, days: Period, signal: AbortSignal) {
-    return adminGet<UserDetail>(`/analytics/users/${id}?days=${days}`, signal)
+export function loadUser(id: string, days: Period, page: number, signal: AbortSignal) {
+    return adminGet<UserDetail>(`/analytics/users/${id}?days=${days}&page=${page}`, signal)
 }

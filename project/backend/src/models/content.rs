@@ -45,6 +45,7 @@ pub struct Catalog {
 pub struct DeckDetails {
     pub deck: Deck,
     pub cards: Vec<CardPreview>,
+    pub cards_meta: crate::common::pagination::PaginationMeta,
     pub tags: Vec<Tag>,
     pub subscriber_count: i64,
 }
@@ -70,6 +71,7 @@ pub struct UserDeckSummary {
 pub struct UserDeckDetails {
     pub deck: UserDeckSummary,
     pub cards: Vec<CardPreview>,
+    pub cards_meta: crate::common::pagination::PaginationMeta,
     pub editable: bool,
 }
 
@@ -84,4 +86,16 @@ pub struct DeckBlockCopy {
     pub file_data: Option<Vec<u8>>,
     pub mode: String,
     pub base_weight: rust_decimal::Decimal,
+}
+
+#[derive(FromRow)]
+pub struct WordRow {
+    pub card_id: u64,
+    pub position: u32,
+    pub term: Option<String>,
+    pub translation: Option<String>,
+    pub deck_id: u64,
+    pub title: String,
+    pub source_code: String,
+    pub target_code: String,
 }

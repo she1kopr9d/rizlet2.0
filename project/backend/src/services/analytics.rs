@@ -39,8 +39,9 @@ pub async fn user(
     state: &AppState,
     id: u64,
     days: Option<u32>,
+    page: crate::common::pagination::Pagination,
 ) -> Result<UserDetail, ServiceError> {
-    analytics::user(&state.db, id, period_days(days)?)
+    analytics::user(&state.db, id, period_days(days)?, page)
         .await?
         .ok_or(ServiceError::NotFound)
 }

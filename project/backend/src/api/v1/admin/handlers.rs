@@ -13,7 +13,7 @@ use crate::{
 };
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
 };
 
@@ -21,11 +21,14 @@ pub async fn list_permissions(
     State(state): State<AppState>,
     _: Requires<RolesManage>,
     pagination: Pagination,
+    Query(filter): Query<AssignmentQuery>,
 ) -> PaginatedResult<PermissionResponse> {
-    Ok(rbac::list_permissions(&state, pagination)
-        .await?
-        .map(Into::into)
-        .into())
+    Ok(
+        rbac::list_permissions(&state, pagination, filter.role_id, filter.available)
+            .await?
+            .map(Into::into)
+            .into(),
+    )
 }
 
 pub async fn list_roles(
@@ -109,18 +112,15 @@ pub async fn list_user_roles(
     State(state): State<AppState>,
     _: Requires<RolesManage>,
     Path(user_id): Path<u64>,
-) -> ApiResult<UserRolesResponse> {
-    let roles = rbac::list_user_roles(&state, user_id).await?;
-    Ok(ApiResponse::ok(UserRolesResponse {
-        user_id,
-        roles: roles
-            .into_iter()
-            .map(|(id, name)| RoleBrief {
-                id,
-                verbose_name: name,
-            })
-            .collect(),
-    }))
+    page: Pagination,
+    Query(filter): Query<AssignmentQuery>,
+) -> PaginatedResult<RoleBrief> {
+    Ok(
+        rbac::list_user_roles(&state, user_id, page, filter.available)
+            .await?
+            .map(|(id, verbose_name)| RoleBrief { id, verbose_name })
+            .into(),
+    )
 }
 
 pub async fn assign_user_role(

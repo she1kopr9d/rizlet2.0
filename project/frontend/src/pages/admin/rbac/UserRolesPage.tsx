@@ -13,30 +13,36 @@ import {
     Tr,
 } from '../../../components/ui'
 import { useUserRoles } from '../../../hooks/rbac/useUserRoles'
-import { useAllRoles } from '../../../hooks/rbac/useRoles'
+import { PageControls } from '../../../components/ui/PageControls'
 import s from './Rbac.module.css'
 
 export default function UserRolesPage({ embedded = false }: { embedded?: boolean }) {
     const { id } = useParams()
     const userId = Number(id)
-    const { data, loading, error, assign, unassign, busy, mutationError } = useUserRoles(userId)
-    const roles = useAllRoles()
+    const {
+        assigned,
+        available: options,
+        loading,
+        error,
+        assign,
+        unassign,
+        busy,
+        mutationError,
+    } = useUserRoles(userId)
+
     const [selected, setSelected] = useState<number | ''>('')
 
     if (!Number.isFinite(userId)) return <Alert tone="danger">Неверный id</Alert>
-    if (loading || roles.loading)
+    if (loading)
         return (
             <div className={s.loading} role="status">
                 <Loader />
                 Загрузка…
             </div>
         )
-    if (error || roles.error) return <Alert tone="danger">{error || roles.error}</Alert>
-    if (!data) return null
+    if (error) return <Alert tone="danger">{error}</Alert>
 
-    const assignedIds = new Set(data.roles.map((r) => r.id))
-    const available = (roles.data ?? []).filter((r) => !assignedIds.has(r.id))
-
+    const available = options.data
     const handleAssign = async () => {
         if (selected === '') return
         if (await assign({ role_id: selected })) setSelected('')
@@ -48,13 +54,13 @@ export default function UserRolesPage({ embedded = false }: { embedded?: boolean
                 <h3>Роли пользователя</h3>
             ) : (
                 <header className={s.header}>
-                    <h1>Роли пользователя #{data.user_id}</h1>
+                    <h1>Роли пользователя #{userId}</h1>
                     <p className={s.subtitle}>Назначение и снятие ролей</p>
                 </header>
             )}
 
             {mutationError && <Alert tone="danger">{mutationError}</Alert>}
-            {data.roles.length === 0 ? (
+            {assigned.data.length === 0 ? (
                 <EmptyState compact title="Ролей нет" />
             ) : (
                 <Table>
@@ -68,7 +74,7 @@ export default function UserRolesPage({ embedded = false }: { embedded?: boolean
                         </Tr>
                     </thead>
                     <tbody>
-                        {data.roles.map((role) => (
+                        {assigned.data.map((role) => (
                             <Tr key={role.id}>
                                 <Td className={s.mono}>{role.id}</Td>
                                 <Td>{role.verbose_name}</Td>
@@ -90,6 +96,7 @@ export default function UserRolesPage({ embedded = false }: { embedded?: boolean
                 </Table>
             )}
 
+            <PageControls meta={assigned.meta} onChange={assigned.setPage} />
             <form
                 className={s.inlineForm}
                 onSubmit={(event) => {
@@ -123,6 +130,13 @@ export default function UserRolesPage({ embedded = false }: { embedded?: boolean
                     Назначить
                 </Button>
             </form>
+            <PageControls
+                meta={options.meta}
+                onChange={(page) => {
+                    setSelected('')
+                    options.setPage(page)
+                }}
+            />
         </section>
     )
 }

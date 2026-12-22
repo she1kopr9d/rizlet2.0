@@ -30,12 +30,16 @@ pub struct CardPreview {
 pub struct DeckDetails {
     pub deck: DeckDto,
     pub cards: Vec<CardPreview>,
+    pub cards_meta: crate::common::pagination::PaginationMeta,
     pub tags: Vec<TagDto>,
     pub subscriber_count: i64,
 }
 
 #[derive(Serialize)]
 pub struct LearnerDetails {
+    pub modules_meta: crate::common::pagination::PaginationMeta,
+    pub sessions_meta: crate::common::pagination::PaginationMeta,
+    pub progress_meta: crate::common::pagination::PaginationMeta,
     pub stats: UserStatsDto,
     pub settings: LearningSettingsDto,
     pub modules: Vec<ModuleDto>,
@@ -45,6 +49,7 @@ pub struct LearnerDetails {
 
 #[derive(Serialize)]
 pub struct ModuleDetails {
+    pub lessons_meta: crate::common::pagination::PaginationMeta,
     pub module: ModuleDto,
     pub exam: Option<ExamDto>,
     pub decks: Vec<ModuleDeckDto>,
@@ -73,6 +78,7 @@ pub struct UserDeckSummary {
 pub struct UserDeckDetails {
     pub deck: UserDeckSummary,
     pub cards: Vec<CardPreview>,
+    pub cards_meta: crate::common::pagination::PaginationMeta,
     pub editable: bool,
 }
 
@@ -100,6 +106,7 @@ impl From<content::DeckDetails> for DeckDetails {
     fn from(model: content::DeckDetails) -> Self {
         Self {
             deck: model.deck.into(),
+            cards_meta: model.cards_meta,
             cards: model.cards.into_iter().map(Into::into).collect(),
             tags: model.tags.into_iter().map(Into::into).collect(),
             subscriber_count: model.subscriber_count,
@@ -110,6 +117,9 @@ impl From<content::DeckDetails> for DeckDetails {
 impl From<learning::LearnerDetails> for LearnerDetails {
     fn from(model: learning::LearnerDetails) -> Self {
         Self {
+            modules_meta: model.modules_meta,
+            sessions_meta: model.sessions_meta,
+            progress_meta: model.progress_meta,
             stats: model.stats.into(),
             settings: model.settings.into(),
             modules: model.modules.into_iter().map(Into::into).collect(),
@@ -122,6 +132,7 @@ impl From<learning::LearnerDetails> for LearnerDetails {
 impl From<learning::ModuleDetails> for ModuleDetails {
     fn from(model: learning::ModuleDetails) -> Self {
         Self {
+            lessons_meta: model.lessons_meta,
             module: model.module.into(),
             exam: model.exam.map(Into::into),
             decks: model.decks.into_iter().map(Into::into).collect(),
@@ -155,8 +166,36 @@ impl From<content::UserDeckDetails> for UserDeckDetails {
     fn from(model: content::UserDeckDetails) -> Self {
         Self {
             deck: model.deck.into(),
+            cards_meta: model.cards_meta,
             cards: model.cards.into_iter().map(Into::into).collect(),
             editable: model.editable,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct WordRow {
+    pub card_id: u64,
+    pub position: u32,
+    pub term: Option<String>,
+    pub translation: Option<String>,
+    pub deck_id: u64,
+    pub title: String,
+    pub source_code: String,
+    pub target_code: String,
+}
+
+impl From<content::WordRow> for WordRow {
+    fn from(row: content::WordRow) -> Self {
+        Self {
+            card_id: row.card_id,
+            position: row.position,
+            term: row.term,
+            translation: row.translation,
+            deck_id: row.deck_id,
+            title: row.title,
+            source_code: row.source_code,
+            target_code: row.target_code,
         }
     }
 }

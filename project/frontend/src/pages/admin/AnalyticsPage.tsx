@@ -1,3 +1,5 @@
+import { PagedList } from '../../components/ui/PagedList'
+import { PageControls } from '../../components/ui/PageControls'
 import { useCallback, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
@@ -702,7 +704,11 @@ export function AnalyticsUserPage() {
         const query = Number(new URLSearchParams(location.search).get('days'))
         return query === 7 || query === 90 ? query : 30
     })
-    const load = useCallback((signal: AbortSignal) => loadUser(id, days, signal), [id, days])
+    const [page, setPage] = useState(1)
+    const load = useCallback(
+        (signal: AbortSignal) => loadUser(id, days, page, signal),
+        [id, days, page],
+    )
     const { data, loading, error, reload } = useResource(load)
     return (
         <section className={s.section}>
@@ -718,7 +724,13 @@ export function AnalyticsUserPage() {
                             : 'Динамика обучения, точности и времени ответа'}
                     </p>
                 </div>
-                <PeriodPicker value={days} onChange={setDays} />
+                <PeriodPicker
+                    value={days}
+                    onChange={(days) => {
+                        setDays(days)
+                        setPage(1)
+                    }}
+                />
             </header>
             {loading && (
                 <div className={s.loading}>
@@ -791,44 +803,64 @@ export function AnalyticsUserPage() {
                     <section className={s.analyticsPanel}>
                         <h3>Изменения по дням</h3>
                         {data.daily.length ? (
-                            <div className={s.analyticsTableWrap}>
-                                <table className={s.analyticsTable}>
-                                    <thead>
-                                        <tr>
-                                            <th>Дата</th>
-                                            <th>Ответы</th>
-                                            <th>Точность</th>
-                                            <th>Среднее</th>
-                                            <th>Верно</th>
-                                            <th>Ошибка</th>
-                                            <th>Занятия</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {[...data.daily].reverse().map((day) => (
-                                            <tr key={day.date}>
-                                                <td>
-                                                    {
-                                                        dateTimeFormat
-                                                            .format(
-                                                                new Date(day.date + 'T12:00:00'),
-                                                            )
-                                                            .split(',')[0]
-                                                    }
-                                                </td>
-                                                <td>{day.answers}</td>
-                                                <td>
-                                                    {percent(accuracy(day.correct, day.answers))}
-                                                </td>
-                                                <td>{sec(day.average_answer_seconds)}</td>
-                                                <td>{sec(day.correct_answer_seconds)}</td>
-                                                <td>{sec(day.incorrect_answer_seconds)}</td>
-                                                <td>{day.sessions ?? 0}</td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
+                            <PagedList items={[...data.daily].reverse()}>
+                                {(rows) => (
+                                    <>
+                                        <div className={s.analyticsTableWrap}>
+                                            <table className={s.analyticsTable}>
+                                                <thead>
+                                                    <tr>
+                                                        <th>Дата</th>
+                                                        <th>Ответы</th>
+                                                        <th>Точность</th>
+                                                        <th>Среднее</th>
+                                                        <th>Верно</th>
+                                                        <th>Ошибка</th>
+                                                        <th>Занятия</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {rows.map((day) => (
+                                                        <tr key={day.date}>
+                                                            <td>
+                                                                {
+                                                                    dateTimeFormat
+                                                                        .format(
+                                                                            new Date(
+                                                                                day.date +
+                                                                                    'T12:00:00',
+                                                                            ),
+                                                                        )
+                                                                        .split(',')[0]
+                                                                }
+                                                            </td>
+                                                            <td>{day.answers}</td>
+                                                            <td>
+                                                                {percent(
+                                                                    accuracy(
+                                                                        day.correct,
+                                                                        day.answers,
+                                                                    ),
+                                                                )}
+                                                            </td>
+                                                            <td>
+                                                                {sec(day.average_answer_seconds)}
+                                                            </td>
+                                                            <td>
+                                                                {sec(day.correct_answer_seconds)}
+                                                            </td>
+                                                            <td>
+                                                                {sec(day.incorrect_answer_seconds)}
+                                                            </td>
+                                                            <td>{day.sessions ?? 0}</td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </>
+                                )}
+                            </PagedList>
                         ) : (
                             <EmptyState compact title="За этот период ответов нет" />
                         )}
@@ -861,6 +893,7 @@ export function AnalyticsUserPage() {
                         ) : (
                             <EmptyState compact title="Повторных ошибок не найдено" />
                         )}
+                        <PageControls meta={data.difficult_cards_meta} onChange={setPage} />
                     </section>
                 </>
             )}

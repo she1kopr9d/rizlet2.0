@@ -42,10 +42,11 @@ pub struct AssignUserRolePayload {
     pub role_id: u64,
 }
 
-#[derive(Serialize)]
-pub struct UserRolesResponse {
-    pub user_id: u64,
-    pub roles: Vec<RoleBrief>,
+#[derive(Deserialize)]
+pub struct AssignmentQuery {
+    pub role_id: Option<u64>,
+    #[serde(default)]
+    pub available: bool,
 }
 
 #[derive(Serialize)]

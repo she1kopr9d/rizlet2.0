@@ -1,3 +1,4 @@
+import type { PaginationParams, PaginationMeta } from './contracts'
 import { get_auth_client } from '../services/_token_service'
 
 export type ModulePreview = {
@@ -23,7 +24,17 @@ export type LearnerLessonSummary = {
     is_available: boolean
 }
 
+export type ModuleProgress = {
+    module_id: number
+    title: string
+    lesson_count: number
+    completed_lessons: number
+    next_position: number | null
+}
 export type LearnerModule = {
+    lessons_meta: PaginationMeta
+    next_lesson: LearnerLessonSummary | null
+    completed_lessons: number
     module_id: number
     title: string
     lessons: LearnerLessonSummary[]
@@ -62,6 +73,7 @@ export type LearnerLesson = {
 }
 
 export type LessonPreview = {
+    words_meta: PaginationMeta
     module_id: number
     module_title: string
     lesson_id: number
@@ -73,6 +85,8 @@ export type LessonPreview = {
 }
 
 export type LearningHistory = {
+    sessions_meta: PaginationMeta
+    exam_attempts_meta: PaginationMeta
     module_id: number
     sessions: {
         session_id: number
@@ -195,14 +209,14 @@ export async function start(deck_id: number) {
     return client.post<StartedModule>('/learning/modules', { deck_id })
 }
 
-export async function module(module_id: number, signal?: AbortSignal) {
+export async function module(module_id: number, page: number, signal?: AbortSignal) {
     const client = await get_auth_client()
-    return client.get<LearnerModule>(`/learning/modules/${module_id}`, { signal })
+    return client.get<LearnerModule>(`/learning/modules/${module_id}`, { params: { page }, signal })
 }
 
-export async function modules(signal?: AbortSignal) {
+export async function modules(params: PaginationParams, signal?: AbortSignal) {
     const client = await get_auth_client()
-    return client.get<LearnerModule[]>('/learning/modules', { signal })
+    return client.getPage<ModuleProgress>('/learning/modules', params, signal)
 }
 
 export async function lesson(lesson_id: number, signal?: AbortSignal) {
@@ -210,14 +224,21 @@ export async function lesson(lesson_id: number, signal?: AbortSignal) {
     return client.get<LearnerLesson>(`/learning/lessons/${lesson_id}`, { signal })
 }
 
-export async function lessonPreview(lesson_id: number, signal?: AbortSignal) {
+export async function lessonPreview(lesson_id: number, page: number, signal?: AbortSignal) {
     const client = await get_auth_client()
-    return client.get<LessonPreview>(`/learning/lessons/${lesson_id}/preview`, { signal })
+    return client.get<LessonPreview>(`/learning/lessons/${lesson_id}/preview`, {
+        params: { page },
+        signal,
+    })
 }
 
-export async function history(module_id: number, signal?: AbortSignal) {
+export async function history(
+    module_id: number,
+    params: { sessions_page: number; exam_attempts_page: number },
+    signal?: AbortSignal,
+) {
     const client = await get_auth_client()
-    return client.get<LearningHistory>(`/learning/modules/${module_id}/history`, { signal })
+    return client.get<LearningHistory>(`/learning/modules/${module_id}/history`, { params, signal })
 }
 
 export async function examState(module_id: number, signal?: AbortSignal) {
@@ -245,7 +266,7 @@ export async function answerExam(
 
 export async function reviewQueue(signal?: AbortSignal) {
     const client = await get_auth_client()
-    return client.get<ReviewQueueItem[]>('/learning/review', { signal })
+    return client.getPage<ReviewQueueItem>('/learning/review', { page: 1, per_page: 1 }, signal)
 }
 
 export async function answerReview(block_id: number, response_text: string, elapsed_sec: number) {

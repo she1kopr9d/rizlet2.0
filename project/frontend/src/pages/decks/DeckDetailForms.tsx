@@ -1,3 +1,4 @@
+import { PagedList } from '../../components/ui/PagedList'
 import { useId, useState } from 'react'
 import { Alert, Button, Field, Input, Select, Switch, Textarea } from '../../components/ui'
 import type { Deck, Language } from '../../services/decks/types'
@@ -93,11 +94,17 @@ export function ImportCardsForm({
                     <strong>
                         Будет добавлено: {parsed.cards.length} карточек · {parsed.format}
                     </strong>
-                    {parsed.cards.slice(0, 3).map((card, index) => (
-                        <span key={`${index}-${card.term}`}>
-                            {card.term} · {card.translation}
-                        </span>
-                    ))}
+                    <PagedList items={parsed.cards}>
+                        {(rows) => (
+                            <>
+                                {rows.map((card, index) => (
+                                    <span key={`${index}-${card.term}`}>
+                                        {card.term} · {card.translation}
+                                    </span>
+                                ))}
+                            </>
+                        )}
+                    </PagedList>
                     {parsed.format === '.lexi' && (
                         <small>
                             Термины и определения перенесутся. Примеры и история интервального
