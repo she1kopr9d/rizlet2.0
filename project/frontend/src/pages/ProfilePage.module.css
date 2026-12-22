@@ -1,15 +1,8 @@
 .page {
     width: 100%;
-    max-width: 1160px;
-    height: calc(100dvh - 2 * var(--s-8));
-    min-height: 0;
-    box-sizing: border-box;
-    margin: 0 auto;
-    padding: 0;
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-    gap: 14px;
-    overflow: hidden;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
     color: var(--ink);
 }
 .hero {
@@ -19,7 +12,7 @@
     background: var(--surface);
 }
 .cover {
-    height: 92px;
+    height: 72px;
     position: relative;
     overflow: hidden;
     background: linear-gradient(
@@ -102,12 +95,7 @@
 .nameBlock {
     min-width: 0;
     padding: 0 0 3px;
-}
-.eyebrow {
-    color: var(--accent-ink);
-    font-size: 10px;
-    font-weight: 750;
-    letter-spacing: 0.12em;
+    overflow-wrap: anywhere;
 }
 .nameBlock h1 {
     margin: 4px 0 1px;
@@ -125,6 +113,7 @@
     display: grid;
     grid-template-columns: auto auto auto;
     align-items: center;
+    flex: none;
     column-gap: 5px;
     margin: 0 0 4px 10px;
     padding: 8px 11px;
@@ -165,86 +154,46 @@
 .fileInput {
     display: none;
 }
-.layout {
-    min-height: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 250px;
-    align-items: stretch;
-    gap: 16px;
+.profileMeta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 24px;
+    margin: 0 22px;
+    padding: 13px 0;
+    border-top: 1px solid var(--line-soft);
+    color: var(--ink-2);
+    font-size: 13px;
 }
-.mainColumn {
-    min-height: 0;
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-    gap: 14px;
+.profileMeta > div,
+.saving {
+    display: flex;
+    align-items: center;
+    gap: 7px;
 }
-.dictionarySection,
-.statsCard {
+.profileMeta svg {
+    color: var(--accent-ink);
+}
+.profileMeta strong {
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+}
+.dictionarySection {
+    min-width: 0;
+    padding: 18px;
     border: 1px solid var(--line-soft);
     border-radius: 20px;
     background: var(--surface);
 }
-.dictionarySection {
-    min-height: 0;
-    padding: 18px;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-}
-.profileAside {
-    align-self: start;
-    display: grid;
-    gap: 14px;
-    padding: 17px;
-    border: 1px solid var(--line-soft);
-    border-radius: 18px;
-    color: var(--ink-2);
-    background: var(--surface);
-    font-size: 12px;
-}
-.profileAside > div {
-    display: flex;
-    align-items: flex-start;
-    gap: 9px;
-}
-.profileAside svg {
-    flex: none;
-    color: var(--accent-ink);
-}
-.sectionHead {
-    flex: none;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 14px;
-}
-.sectionHead h2,
-.statsTitle h2 {
-    margin: 0;
+.dictionarySection h2 {
+    margin: 0 0 16px;
     font-size: 20px;
     letter-spacing: -0.025em;
 }
-.count {
-    min-width: 34px;
-    height: 34px;
-    display: grid;
-    place-items: center;
-    border-radius: 12px;
-    color: var(--accent-ink);
-    background: var(--accent-soft);
-    font-weight: 700;
-}
 .deckGrid {
-    min-height: 0;
-    flex: 1;
-    overflow-y: auto;
-    overscroll-behavior: contain;
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-content: start;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
     gap: 12px;
-    padding-right: 4px;
 }
 .deckCard {
     min-width: 0;
@@ -309,8 +258,6 @@
     font-size: 10px;
 }
 .empty {
-    min-height: 0;
-    flex: 1;
     display: grid;
     align-content: center;
     justify-items: center;
@@ -347,75 +294,6 @@
 }
 .empty a span {
     padding-left: 4px;
-}
-.statsCard {
-    display: grid;
-    gap: 0;
-    padding: 20px;
-}
-.statsTitle {
-    display: flex;
-    align-items: center;
-    gap: 11px;
-    padding-bottom: 17px;
-}
-.statsTitle h2 {
-    font-size: 18px;
-}
-.statsIcon,
-.statIcon {
-    width: 36px;
-    height: 36px;
-    display: grid;
-    place-items: center;
-    flex: none;
-    border-radius: 12px;
-    color: var(--accent-ink);
-    background: var(--accent-soft);
-}
-.stat {
-    display: flex;
-    align-items: center;
-    gap: 11px;
-    padding: 14px 0;
-    border-top: 1px solid var(--line-soft);
-}
-.statIcon {
-    width: 34px;
-    height: 34px;
-    border-radius: 11px;
-    color: var(--ink-2);
-    background: var(--bg-sunken);
-}
-.stat div {
-    display: grid;
-    gap: 1px;
-}
-.stat strong {
-    font-size: 21px;
-    line-height: 1.1;
-}
-.stat div span {
-    color: var(--ink-2);
-    font-size: 12px;
-}
-.joined {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 6px;
-    padding-top: 15px;
-    border-top: 1px solid var(--line-soft);
-    color: var(--ink-2);
-    font-size: 12px;
-}
-.saving {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 12px;
-    color: var(--ink-2);
-    font-size: 11px;
 }
 .loadingRow {
     display: flex;
@@ -482,7 +360,7 @@
     background: var(--bg-sunken);
 }
 .skipSummary p {
-    flex-basis: 100%;
+    margin: 0;
 }
 .skipSummary i[data-left='true'],
 .activityLegend i[data-active='true'],
@@ -545,31 +423,12 @@
 .heatmapWeek span.inactiveDay {
     background: transparent;
 }
-@media (max-width: 850px) {
-    .page {
-        height: auto;
-        min-height: 0;
-        overflow: visible;
-        grid-template-rows: auto auto;
+@media (max-width: 960px) {
+    .identity {
+        flex-wrap: wrap;
     }
-    .cover {
-        height: 82px;
-    }
-    .layout {
-        grid-template-columns: 1fr;
-    }
-    .mainColumn {
-        grid-template-rows: auto auto;
-    }
-    .profileAside {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .dictionarySection {
-        min-height: 260px;
-    }
-    .deckGrid {
-        max-height: 44vh;
-        overflow-y: auto;
+    .nameBlock {
+        flex: 1 1 140px;
     }
 }
 @media (max-width: 560px) {
@@ -620,7 +479,7 @@
         margin-top: -36px;
     }
     .nameBlock {
-        flex: 1;
+        flex: 1 1 calc(100% - 130px);
         padding-top: 5px;
     }
     .nameBlock h1 {
@@ -633,12 +492,12 @@
         margin-left: 0;
     }
     .editButton {
-        margin: 0 0 0 92px;
+        margin: 0 0 0 auto;
     }
     .dictionarySection {
         padding: 17px;
     }
-    .sectionHead h2 {
+    .dictionarySection h2 {
         font-size: 18px;
     }
     .deckGrid {
@@ -647,8 +506,12 @@
     .deckCard {
         min-height: 126px;
     }
-    .profileAside {
-        padding: 14px;
-        grid-template-columns: 1fr;
+    .profileMeta {
+        margin: 0 16px;
+        gap: 8px 16px;
+        font-size: 12px;
+    }
+    .profileMeta > div:first-child {
+        width: 100%;
     }
 }

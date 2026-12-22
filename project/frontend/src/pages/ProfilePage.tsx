@@ -4,7 +4,7 @@ import type { PageLoader } from '../api/contracts'
 import { useResource } from '../hooks/useResource'
 import { deckDirection } from '../lib/deck-languages'
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { BookOpen, CalendarDays, Camera, Flame } from 'lucide-react'
+import { BookOpen, CalendarDays, Camera, Flame, Layers } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Alert, Avatar, Button, Loader, Skeleton } from '../components/ui'
 import {
@@ -126,9 +126,11 @@ export default function ProfilePage({ username }: { username?: string }) {
 
     const profile = state.profile
     const streak = stats?.day_streak ?? profile.day_streak
-    const joined = new Intl.DateTimeFormat('ru', { month: 'long', year: 'numeric' }).format(
-        new Date(profile.created_at),
-    )
+    const joined = new Intl.DateTimeFormat('ru', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+    }).format(new Date(profile.created_at))
     return (
         <main className={s.page}>
             <header className={s.hero}>
@@ -180,6 +182,30 @@ export default function ProfilePage({ username }: { username?: string }) {
                         </Button>
                     )}
                 </div>
+                <div className={s.profileMeta}>
+                    <div>
+                        <CalendarDays size={15} aria-hidden="true" />
+                        <span>На Rizlet с {joined}</span>
+                    </div>
+                    <div>
+                        <BookOpen size={15} aria-hidden="true" />
+                        <span>
+                            Публичных словарей · <strong>{profile.public_deck_count}</strong>
+                        </span>
+                    </div>
+                    <div>
+                        <Layers size={15} aria-hidden="true" />
+                        <span>
+                            Карточек · <strong>{profile.public_card_count}</strong>
+                        </span>
+                    </div>
+                    {busy && (
+                        <span className={s.saving} role="status">
+                            <Loader size={13} />
+                            Сохраняем фото
+                        </span>
+                    )}
+                </div>
             </header>
 
             {ownProfile && (
@@ -201,53 +227,28 @@ export default function ProfilePage({ username }: { username?: string }) {
                 </Alert>
             )}
 
-            <div className={s.layout}>
-                <div className={s.mainColumn}>
-                    {activity.error ? (
-                        <Alert
-                            tone="danger"
-                            action={<Button onClick={activity.reload}>Повторить</Button>}
-                        >
-                            Не удалось загрузить учебную активность
-                        </Alert>
-                    ) : activity.data ? (
-                        <ActivityHeatmap
-                            days={activity.data.days}
-                            remaining={stats?.skips_left}
-                            allowance={stats?.monthly_skips}
-                        />
-                    ) : (
-                        <Skeleton height={175} width="100%" />
-                    )}
-                    <section className={s.dictionarySection}>
-                        <div className={s.sectionHead}>
-                            <h2>{ownProfile ? 'Мои словари' : 'Словари пользователя'}</h2>
-                            <span className={s.count}>{profile.public_deck_count}</span>
-                        </div>
-                        <ProfileDecks
-                            key={profile.username}
-                            username={profile.username}
-                            ownProfile={ownProfile}
-                        />
-                    </section>
-                </div>
-                <aside className={s.profileAside}>
-                    <div>
-                        <CalendarDays size={16} />
-                        <span>На Rizlet с {joined}</span>
-                    </div>
-                    <div>
-                        <BookOpen size={16} />
-                        <span>{profile.public_card_count} карточек опубликовано</span>
-                    </div>
-                    {busy && (
-                        <span className={s.saving} role="status">
-                            <Loader size={13} />
-                            Сохраняем фото
-                        </span>
-                    )}
-                </aside>
-            </div>
+            {activity.error ? (
+                <Alert tone="danger" action={<Button onClick={activity.reload}>Повторить</Button>}>
+                    Не удалось загрузить учебную активность
+                </Alert>
+            ) : activity.data ? (
+                <ActivityHeatmap
+                    days={activity.data.days}
+                    remaining={stats?.skips_left}
+                    allowance={stats?.monthly_skips}
+                />
+            ) : (
+                <Skeleton height={175} width="100%" />
+            )}
+            <section className={s.dictionarySection}>
+                <h2>{ownProfile ? 'Мои словари' : 'Словари пользователя'}</h2>
+
+                <ProfileDecks
+                    key={profile.username}
+                    username={profile.username}
+                    ownProfile={ownProfile}
+                />
+            </section>
         </main>
     )
 }
