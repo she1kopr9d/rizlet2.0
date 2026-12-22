@@ -1,9 +1,9 @@
 services:
-  mysql:
-    extends:
-      file: docker-compose.yml
-      service: mysql
-  migrate:
-    extends:
-      file: docker-compose.yml
-      service: migrate
+    mysql:
+        extends:
+            file: docker-compose.yml
+            service: mysql
+    migrate:
+        extends:
+            file: docker-compose.yml
+            service: migrate

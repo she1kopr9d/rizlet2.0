@@ -1,28 +1,13 @@
-
 import { useEffect, useState } from 'react'
-
-export type Theme = 'light' | 'dark'
-const STORAGE_KEY = 'rizlet.ui.theme'
+import { loadTheme, saveTheme } from '../services/theme-service'
 
 export function useTheme() {
-  const [theme, setTheme] = useState<Theme>(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY)
-      if (stored === 'light' || stored === 'dark') return stored
-    } catch {
-      
-    }
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-  })
+    const [theme, setTheme] = useState(loadTheme)
 
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme
-    try {
-      localStorage.setItem(STORAGE_KEY, theme)
-    } catch {
-      
-    }
-  }, [theme])
+    useEffect(() => {
+        document.documentElement.dataset.theme = theme
+        saveTheme(theme)
+    }, [theme])
 
-  return { theme, setTheme }
+    return { theme, setTheme }
 }

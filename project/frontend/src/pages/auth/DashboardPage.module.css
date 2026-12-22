@@ -1,30 +1,36 @@
 .page {
-  min-height: 100%;
-  display: grid;
-  align-content: start;
-  justify-items: start;
-  padding-top: var(--s-6);
-  color: var(--ink);
+    min-height: 100%;
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    padding-top: var(--s-6);
+    color: var(--ink);
 }
 
 .nickname {
-  margin: 0;
-  font-size: var(--t-2xl);
-  font-weight: 700;
-  letter-spacing: var(--ls-heading);
-  line-height: var(--lh-tight);
-  overflow-wrap: anywhere;
+    margin: 0;
+    font-size: var(--t-2xl);
+    font-weight: 700;
+    letter-spacing: var(--ls-heading);
+    line-height: var(--lh-tight);
+    overflow-wrap: anywhere;
 }
 
 .profile {
-  display: grid;
-  justify-items: start;
-  gap: var(--s-4);
-  max-width: 100%;
-  padding: var(--s-6);
-  background: var(--surface);
-  border: 1px solid var(--line-soft);
-  border-radius: 20px;
+    display: grid;
+    justify-items: start;
+    gap: var(--s-4);
+    max-width: 100%;
+    padding: var(--s-6);
+    background: var(--surface);
+    border: 1px solid var(--line-soft);
+    border-radius: 20px;
 }
-.actions { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-.hint { color: var(--ink-2); }
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2);
+}
+.hint {
+    color: var(--ink-2);
+}

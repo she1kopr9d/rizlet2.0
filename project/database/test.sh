@@ -19,8 +19,8 @@ sed 's/rizlet_db/rizlet_seed_test/g' scripts/rizlet.sql | docker exec -i -e MYSQ
 docker exec -i -e MYSQL_PWD="$password" "$db" mysql -uroot rizlet_seed_test <<'SQL'
 INSERT INTO languages(code,name,native_name) VALUES ('en','English','English'),('ru','Russian','русский');
 INSERT INTO users(username,email,password_hash,display_name) VALUES
-  ('seed-one','seed-one@example.test','test-hash','Seed One'),
-  ('seed-two','seed-two@example.test','test-hash','Seed Two');
+    ('seed-one','seed-one@example.test','test-hash','Seed One'),
+    ('seed-two','seed-two@example.test','test-hash','Seed Two');
 SET @seed_user_one=1;
 SET @seed_user_two=2;
 SOURCE /schema/seed_demo.sql;

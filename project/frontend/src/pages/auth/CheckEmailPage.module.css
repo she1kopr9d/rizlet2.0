@@ -1,132 +1,132 @@
 /* src/pages/auth/CheckEmailPage.module.css */
 .page {
-  min-height: 100dvh;
-  display: grid;
-  place-items: center;
-  padding: var(--s-6);
-  background: var(--bg);
-  color: var(--ink);
+    min-height: 100dvh;
+    display: grid;
+    place-items: center;
+    padding: var(--s-6);
+    background: var(--bg);
+    color: var(--ink);
 }
 
 .card {
-  width: 100%;
-  max-width: 400px;
-  padding: var(--s-8);
-  background: var(--surface);
-  border-radius: var(--r-2xl);
-  box-shadow: var(--shadow-1);
+    width: 100%;
+    max-width: 400px;
+    padding: var(--s-8);
+    background: var(--surface);
+    border-radius: var(--r-2xl);
+    box-shadow: var(--shadow-1);
 }
 
 .icon {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  margin-bottom: var(--s-4);
-  border-radius: var(--r-lg);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-bottom: var(--s-4);
+    border-radius: var(--r-lg);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
 }
 
 .head {
-  margin-bottom: var(--s-6);
+    margin-bottom: var(--s-6);
 }
 
 .eyebrow {
-  margin: 0 0 var(--s-2);
-  font-size: var(--t-2xs);
-  font-weight: 600;
-  letter-spacing: var(--ls-caps);
-  text-transform: uppercase;
-  color: var(--ink-3);
+    margin: 0 0 var(--s-2);
+    font-size: var(--t-2xs);
+    font-weight: 600;
+    letter-spacing: var(--ls-caps);
+    text-transform: uppercase;
+    color: var(--ink-3);
 }
 
 .title {
-  margin: 0 0 var(--s-1);
-  font-size: var(--t-2xl);
-  font-weight: 700;
-  letter-spacing: var(--ls-heading);
-  line-height: var(--lh-tight);
-  color: var(--ink);
-  text-wrap: balance;
+    margin: 0 0 var(--s-1);
+    font-size: var(--t-2xl);
+    font-weight: 700;
+    letter-spacing: var(--ls-heading);
+    line-height: var(--lh-tight);
+    color: var(--ink);
+    text-wrap: balance;
 }
 
 .subtitle {
-  margin: 0;
-  font-size: var(--t-sm);
-  line-height: var(--lh-normal);
-  color: var(--ink-2);
+    margin: 0;
+    font-size: var(--t-sm);
+    line-height: var(--lh-normal);
+    color: var(--ink-2);
 }
 
 .email {
-  color: var(--ink);
-  font-weight: 500;
-  word-break: break-all;
+    color: var(--ink);
+    font-weight: 500;
+    word-break: break-all;
 }
 
 .alertSlot {
-  margin-bottom: var(--s-4);
+    margin-bottom: var(--s-4);
 }
 
 .actions {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
 }
 
 .linkCenter {
-  text-align: center;
-  font-size: var(--t-sm);
-  font-weight: 500;
-  color: var(--accent);
-  transition: color var(--dur-2) var(--ease-out);
+    text-align: center;
+    font-size: var(--t-sm);
+    font-weight: 500;
+    color: var(--accent);
+    transition: color var(--dur-2) var(--ease-out);
 }
 
 .linkCenter:hover {
-  color: var(--accent-hover);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+    color: var(--accent-hover);
+    text-decoration: underline;
+    text-underline-offset: 3px;
 }
 
 .foot {
-  display: flex;
-  justify-content: center;
-  align-items: baseline;
-  gap: var(--s-1);
-  margin-top: var(--s-6);
-  padding-top: var(--s-4);
-  border-top: 1px solid var(--line-soft);
-  font-size: var(--t-sm);
+    display: flex;
+    justify-content: center;
+    align-items: baseline;
+    gap: var(--s-1);
+    margin-top: var(--s-6);
+    padding-top: var(--s-4);
+    border-top: 1px solid var(--line-soft);
+    font-size: var(--t-sm);
 }
 
 .footText {
-  color: var(--ink-3);
+    color: var(--ink-3);
 }
 
 .link {
-  color: var(--accent);
-  font-weight: 500;
-  transition: color var(--dur-2) var(--ease-out);
+    color: var(--accent);
+    font-weight: 500;
+    transition: color var(--dur-2) var(--ease-out);
 }
 
 .link:hover {
-  color: var(--accent-hover);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+    color: var(--accent-hover);
+    text-decoration: underline;
+    text-underline-offset: 3px;
 }
 
 @media (max-width: 640px) {
-  .page {
-    padding: var(--s-4);
-    align-items: start;
-  }
+    .page {
+        padding: var(--s-4);
+        align-items: start;
+    }
 
-  .card {
-    margin-top: 8vh;
-    padding: var(--s-6) var(--s-5);
-  }
+    .card {
+        margin-top: 8vh;
+        padding: var(--s-6) var(--s-5);
+    }
 
-  .title {
-    font-size: var(--t-xl);
-  }
+    .title {
+        font-size: var(--t-xl);
+    }
 }

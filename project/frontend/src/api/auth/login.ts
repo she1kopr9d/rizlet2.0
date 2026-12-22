@@ -1,15 +1,14 @@
-import { base_api } from "../base";
+import { base_api } from '../base'
 
-
-export interface LoginRequest{
-    identifier: string;
-    password: string;
+export interface LoginRequest {
+    identifier: string
+    password: string
 }
 
-export interface LoginResponse{
-    challenge_token: string;
+export interface LoginResponse {
+    challenge_token: string
 }
 
-export async function login_api(data: LoginRequest): Promise<LoginResponse>{
-    return await base_api.post<LoginResponse>("/auth/login", data);
+export async function login_api(data: LoginRequest): Promise<LoginResponse> {
+    return await base_api.post<LoginResponse>('/auth/login', data)
 }

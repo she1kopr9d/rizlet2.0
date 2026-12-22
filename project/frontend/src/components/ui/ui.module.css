@@ -1,4 +1,4 @@
 /* Keep the order of the component rules and their refinements. */
-@import "./styles/base.css";
-@import "./styles/compact.css";
-@import "./styles/appearance.css";
+@import './styles/base.css';
+@import './styles/compact.css';
+@import './styles/appearance.css';

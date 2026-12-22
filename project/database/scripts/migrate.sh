@@ -27,26 +27,26 @@ fi
 if [ "$count" = 24 ]; then
     sql rizlet_db <<'SQL'
 CREATE TABLE lesson_completions (
-  user_id BIGINT UNSIGNED NOT NULL,
-  lesson_id BIGINT UNSIGNED NOT NULL,
-  completed_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (user_id, lesson_id),
-  CONSTRAINT fk_lesson_completions_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_lesson_completions_lesson_id FOREIGN KEY (lesson_id) REFERENCES lessons (lesson_id) ON DELETE RESTRICT
+    user_id BIGINT UNSIGNED NOT NULL,
+    lesson_id BIGINT UNSIGNED NOT NULL,
+    completed_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (user_id, lesson_id),
+    CONSTRAINT fk_lesson_completions_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE RESTRICT,
+    CONSTRAINT fk_lesson_completions_lesson_id FOREIGN KEY (lesson_id) REFERENCES lessons (lesson_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 SQL
 fi
 sql rizlet_db <<'SQL'
 CREATE TABLE IF NOT EXISTS personal_data_consents (
-  consent_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  user_id BIGINT UNSIGNED NOT NULL,
-  policy_version VARCHAR(32) NOT NULL,
-  accepted_at DATETIME(3) NOT NULL,
-  PRIMARY KEY (consent_id),
-  INDEX ix_personal_data_consents_user (user_id, accepted_at),
-  CONSTRAINT fk_personal_data_consents_user
-    FOREIGN KEY (user_id) REFERENCES users (user_id)
-    ON DELETE CASCADE
+    consent_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    user_id BIGINT UNSIGNED NOT NULL,
+    policy_version VARCHAR(32) NOT NULL,
+    accepted_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (consent_id),
+    INDEX ix_personal_data_consents_user (user_id, accepted_at),
+    CONSTRAINT fk_personal_data_consents_user
+        FOREIGN KEY (user_id) REFERENCES users (user_id)
+        ON DELETE CASCADE
 ) ENGINE=InnoDB;
 SQL
 [ "$(sql -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='rizlet_db'")" = 26 ] &&
