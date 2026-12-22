@@ -22,7 +22,14 @@ export type Card = {
     term: string | null
     translation: string | null
 }
-export type Details = { cards_meta: PaginationMeta; deck: Deck; cards: Card[]; editable: boolean }
+export type DeckUndo = { id: string; kind: 'create' | 'update' }
+export type Details = {
+    undo: DeckUndo | null
+    cards_meta: PaginationMeta
+    deck: Deck
+    cards: Card[]
+    editable: boolean
+}
 export type CreateDeckInput = {
     title: string
     source_code: string

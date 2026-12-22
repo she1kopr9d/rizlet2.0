@@ -813,13 +813,14 @@ pub async fn complete_lesson(
         if expected == 0 || correct + incorrect != expected {
             return Ok(None);
         }
-        sqlx::query("INSERT IGNORE INTO lesson_completions(user_id,lesson_id) VALUES (?,?)")
-            .bind(user_id)
-            .bind(lesson_id)
+        sqlx::query("UPDATE study_sessions SET finished_at=UTC_TIMESTAMP(3) WHERE session_id=?")
+            .bind(session_id)
             .execute(&mut *tx)
             .await?;
+        // Обе записи должны относиться к одному дню, даже если транзакция пересекла полночь.
         sqlx::query(
-            "UPDATE study_sessions SET finished_at=CURRENT_TIMESTAMP(3) WHERE session_id=?",
+            "INSERT IGNORE INTO lesson_completions(user_id,lesson_id,completed_at)
+             SELECT user_id,lesson_id,finished_at FROM study_sessions WHERE session_id=?",
         )
         .bind(session_id)
         .execute(&mut *tx)

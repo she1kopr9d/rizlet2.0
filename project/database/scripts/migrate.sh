@@ -57,6 +57,12 @@ if [ "$(sql -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schem
     sql rizlet_db < import_v1.sql
 fi
 sql rizlet_db <<'SQL'
+SET @has_undo = (SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema='rizlet_db' AND table_name='decks' AND column_name='undo_command');
+SET @undo_sql = IF(@has_undo=0, 'ALTER TABLE decks ADD COLUMN undo_command JSON NULL', 'SELECT 1');
+PREPARE undo_stmt FROM @undo_sql;
+EXECUTE undo_stmt;
+DEALLOCATE PREPARE undo_stmt;
 SET @has_avg_time_snapshot = (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='rizlet_db' AND table_name='modules' AND column_name='avg_time_sec');
 SET @snapshot_sql = IF(@has_avg_time_snapshot=0, 'ALTER TABLE modules ADD COLUMN avg_time_sec DECIMAL(10,3) NOT NULL DEFAULT 20.000 AFTER title', 'SELECT 1');
 PREPARE snapshot_stmt FROM @snapshot_sql;

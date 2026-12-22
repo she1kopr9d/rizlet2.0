@@ -107,11 +107,9 @@ pub async fn public_activity(
 pub async fn my_activity(
     state: &AppState,
     id: u64,
-) -> Result<(Vec<ActivityDay>, u32), ServiceError> {
-    Ok(tokio::try_join!(
-        user_repo::activity_days(&state.db, id),
-        user_repo::max_day_streak(&state.db, id)
-    )?)
+) -> Result<crate::utils::streaks::Activity, ServiceError> {
+    let mut connection = state.db.acquire().await?;
+    Ok(crate::repositories::streaks::activity(&mut connection, id).await?)
 }
 
 pub async fn avatar(state: &AppState, asset: u64) -> Result<(String, Vec<u8>), ServiceError> {

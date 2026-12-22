@@ -1,7 +1,7 @@
 use crate::utils::decks::{canonical_tag, language, validate_deck, validate_text};
 use crate::{
     common::pagination::{Page, Pagination},
-    models::content::{Catalog, UserDeckDetails, UserDeckSummary},
+    models::content::{Catalog, DeckCommandKind, DeckUndo, UserDeckDetails, UserDeckSummary},
     models::inputs::{CatalogFilter, UserCardInput, UserDeckInput, UserDeckUpdate},
     repositories::user_decks,
     services::error::ServiceError,
@@ -23,6 +23,29 @@ fn map_db_error(error: sqlx::Error) -> ServiceError {
 }
 
 pub trait Command {
+    const KIND: DeckCommandKind;
+
+    async fn undo(
+        state: &AppState,
+        owner: u64,
+        deck_id: u64,
+        id: String,
+    ) -> Result<(), ServiceError> {
+        let expected = DeckUndo {
+            id,
+            kind: Self::KIND,
+        };
+        let undone = crate::repositories::deck_undo::undo(&state.db, deck_id, owner, expected)
+            .await
+            .map_err(map_db_error)?;
+        if !undone {
+            return Err(ServiceError::Conflict(
+                "Отмена недоступна. Словарь уже изменился или используется. Обновите страницу.",
+            ));
+        }
+        Ok(())
+    }
+
     type Output;
     fn execute(
         self,
@@ -40,6 +63,7 @@ pub struct SaveDeck {
 }
 
 impl Command for SaveDeck {
+    const KIND: DeckCommandKind = DeckCommandKind::Create;
     type Output = u64;
     async fn execute(self, state: &AppState) -> Result<u64, ServiceError> {
         let (input, tags) = validate_deck(self.input)?;
@@ -61,6 +85,7 @@ pub struct UpdateDeck {
 }
 
 impl Command for UpdateDeck {
+    const KIND: DeckCommandKind = DeckCommandKind::Update;
     type Output = ();
     async fn execute(self, state: &AppState) -> Result<(), ServiceError> {
         let title = validate_text(self.input.title, 255)?;
@@ -265,4 +290,16 @@ pub async fn words(
     filter: &CatalogFilter,
 ) -> Result<Page<crate::models::content::WordRow>, ServiceError> {
     Ok(user_decks::words(&state.db, id, page, filter).await?)
+}
+
+pub async fn undo(
+    state: &AppState,
+    owner: u64,
+    deck_id: u64,
+    action: DeckUndo,
+) -> Result<(), ServiceError> {
+    match action.kind {
+        DeckCommandKind::Create => SaveDeck::undo(state, owner, deck_id, action.id).await,
+        DeckCommandKind::Update => UpdateDeck::undo(state, owner, deck_id, action.id).await,
+    }
 }

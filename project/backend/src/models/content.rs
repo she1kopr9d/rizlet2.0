@@ -69,6 +69,7 @@ pub struct UserDeckSummary {
 
 #[derive(Debug)]
 pub struct UserDeckDetails {
+    pub undo: Option<DeckUndo>,
     pub deck: UserDeckSummary,
     pub cards: Vec<CardPreview>,
     pub cards_meta: crate::common::pagination::PaginationMeta,
@@ -98,4 +99,17 @@ pub struct WordRow {
     pub title: String,
     pub source_code: String,
     pub target_code: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeckCommandKind {
+    Create,
+    Update,
+}
+
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct DeckUndo {
+    pub id: String,
+    pub kind: DeckCommandKind,
 }

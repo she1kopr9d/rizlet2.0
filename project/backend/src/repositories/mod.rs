@@ -1,5 +1,6 @@
 pub mod analytics;
 pub mod catalog;
+pub mod deck_undo;
 pub mod exams;
 pub mod learning;
 pub mod learning_admin;

@@ -31,48 +31,19 @@ pub async fn find_public_profile(
     Ok(profile)
 }
 
-pub async fn max_day_streak(pool: &MySqlPool, user_id: u64) -> sqlx::Result<u32> {
-    let value = sqlx::query_scalar::<_, i64>(
-        "SELECT CAST(COALESCE(MAX(max_day_streak),0) AS SIGNED) FROM user_stats WHERE user_id=?",
-    )
-    .bind(user_id)
-    .fetch_optional(pool)
-    .await?
-    .unwrap_or(0);
-    Ok(u32::try_from(value.max(0)).unwrap_or(u32::MAX))
-}
-
-pub async fn activity_days(pool: &MySqlPool, user_id: u64) -> sqlx::Result<Vec<ActivityDay>> {
-    sqlx::query_as::<_, ActivityDay>(
-        "SELECT DATE(started_at) AS date,
-                CAST(COUNT(*) AS SIGNED) AS sessions,
-                CAST(SUM(CASE WHEN exam_module_id IS NOT NULL AND finished_at IS NOT NULL AND passed=1 THEN 1 ELSE 0 END) AS SIGNED) AS passed_exams
-         FROM study_sessions
-         WHERE user_id=? AND started_at >= UTC_DATE() - INTERVAL 370 DAY
-         GROUP BY DATE(started_at)
-         ORDER BY DATE(started_at)",
-    )
-    .bind(user_id)
-    .fetch_all(pool)
-    .await
-}
-
 pub async fn public_activity_days(
     pool: &MySqlPool,
     username: &str,
 ) -> sqlx::Result<Vec<ActivityDay>> {
-    sqlx::query_as::<_, ActivityDay>(
-        "SELECT DATE(s.started_at) AS date,
-                CAST(COUNT(*) AS SIGNED) AS sessions,
-                CAST(SUM(CASE WHEN s.exam_module_id IS NOT NULL AND s.finished_at IS NOT NULL AND s.passed=1 THEN 1 ELSE 0 END) AS SIGNED) AS passed_exams
-         FROM study_sessions s JOIN users u USING(user_id)
-         WHERE u.username=? AND s.started_at >= UTC_DATE() - INTERVAL 370 DAY
-         GROUP BY DATE(s.started_at)
-         ORDER BY DATE(s.started_at)",
-    )
-    .bind(username)
-    .fetch_all(pool)
-    .await
+    let mut connection = pool.acquire().await?;
+    let id = sqlx::query_scalar("SELECT user_id FROM users WHERE username=?")
+        .bind(username)
+        .fetch_optional(&mut *connection)
+        .await?;
+    match id {
+        Some(id) => Ok(super::streaks::activity(&mut connection, id).await?.days),
+        None => Ok(Vec::new()),
+    }
 }
 
 pub async fn find_public_decks(

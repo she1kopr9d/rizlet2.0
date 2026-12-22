@@ -115,6 +115,7 @@ CREATE TABLE decks (
     title VARCHAR(255) NOT NULL,
     is_public BOOLEAN NOT NULL DEFAULT 0,
     created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    undo_command JSON NULL,
     PRIMARY KEY (deck_id),
     CHECK (is_public IN (0,1)),
     INDEX ix_public_decks (is_public, created_at),

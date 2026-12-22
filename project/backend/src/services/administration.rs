@@ -125,7 +125,7 @@ pub async fn save_stats(
 ) -> Result<UserStats, ServiceError> {
     if input.exam_streak > input.max_exam_streak
         || input.day_streak > input.max_day_streak
-        || input.skips_left > 3
+        || input.skips_left > crate::utils::streaks::MONTHLY_SKIPS
     {
         return Err(validate(
             "Максимум серии не может быть меньше текущей серии. Допустимо от 0 до 3 пропусков",

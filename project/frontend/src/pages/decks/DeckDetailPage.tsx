@@ -98,6 +98,26 @@ export default function DeckDetailPage() {
     const canManageContent =
         profile?.permissions.includes('content.manage') === true &&
         profile.permissions.includes('admin.panel')
+    async function undoCommand() {
+        const command = item.undo
+        if (!command || action.busy) return
+        const creating = command.kind === 'create'
+        if (
+            creating &&
+            !window.confirm(
+                `Отменить создание словаря «${item.deck.title}»? Словарь и его карточки будут удалены.`,
+            )
+        )
+            return
+        const done = await action.run(() => decks.undo(deckId, command))
+        if (!done) {
+            data.reload()
+            return
+        }
+        if (creating) navigate('/decks/mine', { replace: true })
+        else setEditing(false)
+    }
+
     async function deleteDeck() {
         if (
             !window.confirm(
@@ -241,6 +261,17 @@ export default function DeckDetailPage() {
                             <Button variant="secondary" onClick={() => setEditing((x) => !x)}>
                                 {editing ? 'Закрыть' : 'Изменить словарь'}
                             </Button>
+                            {item.undo && (
+                                <Button
+                                    variant="secondary"
+                                    disabled={action.busy || data.loading}
+                                    onClick={() => void undoCommand()}
+                                >
+                                    {item.undo.kind === 'create'
+                                        ? 'Отменить создание'
+                                        : 'Отменить изменение'}
+                                </Button>
+                            )}
                             <Button variant="secondary" onClick={() => setAddingTag((x) => !x)}>
                                 {addingTag ? 'Закрыть' : 'Добавить хэштег'}
                             </Button>

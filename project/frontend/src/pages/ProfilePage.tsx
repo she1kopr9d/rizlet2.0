@@ -1,9 +1,9 @@
 import { PageControls } from '../components/ui/PageControls'
 import { usePagination } from '../hooks/usePagination'
 import type { PageLoader } from '../api/contracts'
-import { useCallback } from 'react'
+import { useResource } from '../hooks/useResource'
 import { deckDirection } from '../lib/deck-languages'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { BookOpen, CalendarDays, Camera, Flame } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Alert, Avatar, Button, Loader, Skeleton } from '../components/ui'
@@ -31,8 +31,23 @@ export default function ProfilePage({ username }: { username?: string }) {
     const [state, setState] = useState<State>({ kind: 'loading' })
     const [busy, setBusy] = useState(false)
     const [avatarError, setAvatarError] = useState('')
-    const [activity, setActivity] = useState<ActivityDay[]>([])
-    const [maxStreak, setMaxStreak] = useState(0)
+    const activity = useResource(useCallback(() => loadProfileActivity(username), [username]))
+    const refreshActivity = useEffectEvent(() => activity.reload())
+    useEffect(() => {
+        let timer: number
+        function schedule() {
+            const next = new Date()
+            next.setUTCHours(24, 0, 1, 0)
+            timer = window.setTimeout(() => {
+                refreshActivity()
+                schedule()
+            }, next.getTime() - Date.now())
+        }
+        schedule()
+        return () => window.clearTimeout(timer)
+    }, [])
+    const stats =
+        ownProfile && activity.data && 'day_streak' in activity.data ? activity.data : undefined
 
     useEffect(() => {
         let alive = true
@@ -40,18 +55,6 @@ export default function ProfilePage({ username }: { username?: string }) {
             try {
                 const profile = await loadProfile(username)
                 if (alive) setState({ kind: 'success', profile })
-                try {
-                    const summary = await loadProfileActivity(username)
-                    if (alive) {
-                        setActivity(summary.days)
-                        setMaxStreak(summary.max_day_streak)
-                    }
-                } catch {
-                    if (alive) {
-                        setActivity([])
-                        setMaxStreak(0)
-                    }
-                }
             } catch (reason) {
                 if (!alive) return
                 if (reason instanceof Error && /404|не найден/i.test(reason.message))
@@ -122,6 +125,7 @@ export default function ProfilePage({ username }: { username?: string }) {
         )
 
     const profile = state.profile
+    const streak = stats?.day_streak ?? profile.day_streak
     const joined = new Intl.DateTimeFormat('ru', { month: 'long', year: 'numeric' }).format(
         new Date(profile.created_at),
     )
@@ -156,13 +160,13 @@ export default function ProfilePage({ username }: { username?: string }) {
                         <p>@{profile.username}</p>
                     </div>
                     <div
-                        className={`${s.streakBadge} ${profile.day_streak > 0 ? s.streakActive : ''}`}
-                        title={profile.day_streak > 0 ? 'Серия активна' : 'Серия не активна'}
+                        className={`${s.streakBadge} ${streak > 0 ? s.streakActive : ''}`}
+                        title={streak > 0 ? 'Серия активна' : 'Серия не активна'}
                     >
                         <Flame size={19} aria-hidden="true" />
-                        <strong>{profile.day_streak}</strong>
-                        <span>дней</span>
-                        {ownProfile && <small>рекорд {maxStreak}</small>}
+                        <strong>{streak}</strong>
+                        <span>{dayUnit(streak)}</span>
+                        {stats && <small>рекорд {stats.max_day_streak}</small>}
                     </div>
                     {ownProfile && (
                         <Button
@@ -199,7 +203,22 @@ export default function ProfilePage({ username }: { username?: string }) {
 
             <div className={s.layout}>
                 <div className={s.mainColumn}>
-                    <ActivityHeatmap days={activity} />
+                    {activity.error ? (
+                        <Alert
+                            tone="danger"
+                            action={<Button onClick={activity.reload}>Повторить</Button>}
+                        >
+                            Не удалось загрузить учебную активность
+                        </Alert>
+                    ) : activity.data ? (
+                        <ActivityHeatmap
+                            days={activity.data.days}
+                            remaining={stats?.skips_left}
+                            allowance={stats?.monthly_skips}
+                        />
+                    ) : (
+                        <Skeleton height={175} width="100%" />
+                    )}
                     <section className={s.dictionarySection}>
                         <div className={s.sectionHead}>
                             <h2>{ownProfile ? 'Мои словари' : 'Словари пользователя'}</h2>
@@ -233,9 +252,21 @@ export default function ProfilePage({ username }: { username?: string }) {
     )
 }
 
-function ActivityHeatmap({ days }: { days: ActivityDay[] }) {
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
+function dayUnit(days: number) {
+    const form = new Intl.PluralRules('ru').select(days)
+    return form === 'one' ? 'день' : form === 'few' ? 'дня' : 'дней'
+}
+function ActivityHeatmap({
+    days,
+    remaining,
+    allowance,
+}: {
+    days: ActivityDay[]
+    remaining?: number
+    allowance?: number
+}) {
+    const now = new Date()
+    const today = new Date(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
     const byDate = new Map(
         days.map((day) => [day.date, { sessions: day.sessions, passedExams: day.passed_exams }]),
     )
@@ -284,18 +315,30 @@ function ActivityHeatmap({ days }: { days: ActivityDay[] }) {
             <header>
                 <div>
                     <h2>Учебная активность</h2>
-                    <p>{total} занятий за последние 12 месяцев</p>
+                    <p>Занятий за 12 месяцев · {total}</p>
                 </div>
                 <div className={s.activityLegend}>
-                    <span>Меньше</span>
-                    {[0, 1, 2, 3, 4].map((level) => (
-                        <i key={level} data-level={level} />
-                    ))}
-                    <span>Больше</span>
-                    <i data-exam-passed="true" />
-                    <span>Экзамен</span>
+                    <i data-active="true" />
+                    <span>Занятие</span> <i data-exam-passed="true" />
+                    <span>Экзамен сдан</span>
                 </div>
             </header>
+            {remaining !== undefined && allowance !== undefined && (
+                <div className={s.skipSummary}>
+                    <strong>
+                        Пропуски в этом месяце · {remaining} из {allowance}
+                    </strong>
+                    <span aria-hidden="true">
+                        {Array.from({ length: allowance }, (_, i) => (
+                            <i key={i} data-left={i < remaining} />
+                        ))}
+                    </span>
+                    <p>
+                        Серию продлевает завершённый урок. Пропуск сохраняет её за день без урока.
+                        Лимит обновляется первого числа в 00:00 UTC.
+                    </p>
+                </div>
+            )}
             <div className={s.heatmapScroll}>
                 <div className={s.calendarTrack}>
                     <div className={s.weekdayLabels} aria-hidden="true">
@@ -327,20 +370,10 @@ function ActivityHeatmap({ days }: { days: ActivityDay[] }) {
                                                             aria-hidden="true"
                                                         />
                                                     )
-                                                const level =
-                                                    cell.count === 0
-                                                        ? 0
-                                                        : cell.count === 1
-                                                          ? 1
-                                                          : cell.count <= 3
-                                                            ? 2
-                                                            : cell.count <= 6
-                                                              ? 3
-                                                              : 4
                                                 return (
                                                     <span
                                                         key={cell.date.toISOString()}
-                                                        data-level={level}
+                                                        data-active={cell.count > 0}
                                                         data-exam-passed={cell.passedExams > 0}
                                                         title={`${cell.date.toLocaleDateString('ru-RU')}: ${cell.count} занятий${cell.passedExams ? ` · успешно сдано экзаменов: ${cell.passedExams}` : ''}`}
                                                         aria-label={`${cell.count} занятий${cell.passedExams ? `, успешно сдано экзаменов: ${cell.passedExams}` : ''}`}

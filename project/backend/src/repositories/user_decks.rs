@@ -1,3 +1,4 @@
+use super::deck_undo;
 use crate::{
     common::pagination::{Page, Pagination},
     models::content::{DeckBlockCopy, UserDeckDetails, UserDeckSummary},
@@ -219,6 +220,7 @@ pub async fn create(
     for (index, (term, translation)) in cards.into_iter().enumerate() {
         insert_text_card(&mut tx, user, id, index as u32 + 1, term, translation).await?;
     }
+    deck_undo::remember_creation(&mut tx, id, user).await?;
     tx.commit().await?;
     Ok(id)
 }
@@ -365,8 +367,14 @@ pub async fn detail(
     .fetch_all(&mut *tx)
     .await?;
     let editable = deck.owner_id == user;
+    let undo = if editable {
+        deck_undo::available(&mut tx, id, user).await?
+    } else {
+        None
+    };
     tx.commit().await?;
     Ok(UserDeckDetails {
+        undo,
         cards_meta: page.meta(deck.card_count as u64),
         deck,
         cards,
@@ -550,28 +558,7 @@ async fn delete_deck_contents(tx: &mut Transaction<'_, MySql>, id: u64) -> sqlx:
         .bind(id).execute(&mut **tx).await?;
     sqlx::query("DELETE p FROM block_progress p JOIN blocks b USING(block_id) JOIN cards c USING(card_id) WHERE c.deck_id=?")
         .bind(id).execute(&mut **tx).await?;
-    let asset_ids: Vec<u64> = sqlx::query_scalar(
-        "SELECT DISTINCT b.asset_id FROM blocks b JOIN cards c USING(card_id) WHERE c.deck_id=?",
-    )
-    .bind(id)
-    .fetch_all(&mut **tx)
-    .await?;
-    sqlx::query("DELETE b FROM blocks b JOIN cards c USING(card_id) WHERE c.deck_id=?")
-        .bind(id)
-        .execute(&mut **tx)
-        .await?;
-    sqlx::query("DELETE FROM cards WHERE deck_id=?")
-        .bind(id)
-        .execute(&mut **tx)
-        .await?;
-    for asset_id in asset_ids {
-        sqlx::query("DELETE a FROM assets a WHERE a.asset_id=? AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.asset_id=a.asset_id) AND NOT EXISTS (SELECT 1 FROM users u WHERE u.avatar_asset_id=a.asset_id)")
-            .bind(asset_id).execute(&mut **tx).await?;
-    }
-    sqlx::query("DELETE FROM deck_tags WHERE deck_id=?")
-        .bind(id)
-        .execute(&mut **tx)
-        .await?;
+    delete_cards_and_tags(tx, id).await?;
     sqlx::query("DELETE FROM deck_subscriptions WHERE deck_id=?")
         .bind(id)
         .execute(&mut **tx)
@@ -627,24 +614,13 @@ pub async fn update_metadata(
     target: String,
     is_public: bool,
 ) -> sqlx::Result<()> {
-    let mut tx = db.begin().await?;
-    sqlx::query("SELECT deck_id FROM decks WHERE deck_id=? AND owner_id=? FOR UPDATE")
-        .bind(id)
-        .bind(user)
-        .fetch_one(&mut *tx)
-        .await?;
-    sqlx::query(
-        "UPDATE decks SET title=?,source_code=?,target_code=?,is_public=? WHERE deck_id=? AND owner_id=?",
-    )
-  .bind(title)
-  .bind(source)
-  .bind(target)
-  .bind(is_public)
-  .bind(id)
-  .bind(user)
-  .execute(&mut *tx)
-  .await?;
-    tx.commit().await
+    let after = deck_undo::Metadata {
+        title,
+        source_code: source,
+        target_code: target,
+        is_public,
+    };
+    deck_undo::update(db, id, user, after).await
 }
 
 pub async fn words(
@@ -694,4 +670,33 @@ pub async fn words(
     .await?;
     tx.commit().await?;
     Ok(page.finish(items, total as u64))
+}
+
+pub(super) async fn delete_cards_and_tags(
+    tx: &mut Transaction<'_, MySql>,
+    id: u64,
+) -> sqlx::Result<()> {
+    let asset_ids: Vec<u64> = sqlx::query_scalar(
+        "SELECT DISTINCT b.asset_id FROM blocks b JOIN cards c USING(card_id) WHERE c.deck_id=?",
+    )
+    .bind(id)
+    .fetch_all(&mut **tx)
+    .await?;
+    sqlx::query("DELETE b FROM blocks b JOIN cards c USING(card_id) WHERE c.deck_id=?")
+        .bind(id)
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query("DELETE FROM cards WHERE deck_id=?")
+        .bind(id)
+        .execute(&mut **tx)
+        .await?;
+    for asset_id in asset_ids {
+        sqlx::query("DELETE a FROM assets a WHERE a.asset_id=? AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.asset_id=a.asset_id) AND NOT EXISTS (SELECT 1 FROM users u WHERE u.avatar_asset_id=a.asset_id)")
+            .bind(asset_id).execute(&mut **tx).await?;
+    }
+    sqlx::query("DELETE FROM deck_tags WHERE deck_id=?")
+        .bind(id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
 }

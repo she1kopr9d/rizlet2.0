@@ -22,7 +22,7 @@ export async function loadProfile(username?: string) {
 export async function loadProfileActivity(username?: string) {
     if (username === undefined) return get_own_activity()
     const days = await get_public_activity(username)
-    return { days, max_day_streak: 0 }
+    return { days }
 }
 
 export { get_public_decks as listProfileDecks }

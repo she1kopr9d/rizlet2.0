@@ -7,6 +7,7 @@ export {
     detail,
     create,
     update,
+    undo,
     removeDeck,
     adminRemoveDeck,
     card as addCard,

@@ -76,6 +76,7 @@ pub struct UserDeckSummary {
 
 #[derive(Serialize)]
 pub struct UserDeckDetails {
+    pub undo: Option<content::DeckUndo>,
     pub deck: UserDeckSummary,
     pub cards: Vec<CardPreview>,
     pub cards_meta: crate::common::pagination::PaginationMeta,
@@ -168,6 +169,7 @@ impl From<content::UserDeckDetails> for UserDeckDetails {
             deck: model.deck.into(),
             cards_meta: model.cards_meta,
             cards: model.cards.into_iter().map(Into::into).collect(),
+            undo: model.undo,
             editable: model.editable,
         }
     }

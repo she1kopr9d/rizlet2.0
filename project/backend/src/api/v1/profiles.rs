@@ -39,17 +39,23 @@ async fn my_activity(
     State(state): State<AppState>,
     user: CurrentUser,
 ) -> ApiResult<MyActivityResponse> {
-    let (days, max_day_streak) = profiles::my_activity(&state, user.id).await?;
+    let activity = profiles::my_activity(&state, user.id).await?;
     Ok(ApiResponse::ok(MyActivityResponse {
-        days,
-        max_day_streak,
+        days: activity.days,
+        day_streak: activity.current,
+        max_day_streak: activity.maximum,
+        skips_left: activity.skips_left,
+        monthly_skips: crate::utils::streaks::MONTHLY_SKIPS,
     }))
 }
 
 #[derive(serde::Serialize)]
 pub struct MyActivityResponse {
     days: Vec<profiles::ActivityDay>,
+    day_streak: u32,
     max_day_streak: u32,
+    skips_left: u32,
+    monthly_skips: u32,
 }
 
 async fn get_public_decks(

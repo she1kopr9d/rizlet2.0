@@ -26,6 +26,7 @@ pub fn routes() -> Router<AppState> {
         .route("/browse", get(browse))
         .route("/mine", get(mine).post(create))
         .route("/{id}", get(detail).put(update).delete(remove_deck))
+        .route("/{id}/undo", post(undo))
         .route("/{id}/fork", post(fork))
         .route("/{id}/subscription", post(subscribe).delete(unsubscribe))
         .route("/{id}/cards", post(card))
@@ -197,4 +198,14 @@ async fn words(
         .await?
         .map(Into::into)
         .into())
+}
+
+async fn undo(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(deck_id): Path<u64>,
+    Json(action): Json<crate::models::content::DeckUndo>,
+) -> Result<StatusCode, ApiError> {
+    decks::undo(&state, user.id, deck_id, action).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

@@ -431,6 +431,7 @@
 }
 .activityCard header {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
     gap: 12px;
@@ -462,21 +463,31 @@
     border-radius: 2px;
     background: var(--bg-sunken);
 }
-.activityLegend i[data-level='1'],
-.heatmapWeek span[data-level='1'] {
-    background: color-mix(in srgb, var(--accent) 25%, var(--surface));
+.skipSummary {
+    display: flex;
+    align-items: center;
+    gap: 6px 10px;
+    flex-wrap: wrap;
+    margin: 12px 0;
+    font-size: 12px;
 }
-.activityLegend i[data-level='2'],
-.heatmapWeek span[data-level='2'] {
-    background: color-mix(in srgb, var(--accent) 48%, var(--surface));
+.skipSummary span {
+    display: flex;
+    gap: 4px;
 }
-.activityLegend i[data-level='3'],
-.heatmapWeek span[data-level='3'] {
-    background: color-mix(in srgb, var(--accent) 72%, var(--surface));
+.skipSummary i {
+    width: 16px;
+    height: 6px;
+    border-radius: 4px;
+    background: var(--bg-sunken);
 }
-.activityLegend i[data-level='4'],
-.heatmapWeek span[data-level='4'] {
-    background: var(--accent);
+.skipSummary p {
+    flex-basis: 100%;
+}
+.skipSummary i[data-left='true'],
+.activityLegend i[data-active='true'],
+.heatmapWeek span[data-active='true'] {
+    background: #3685ef;
 }
 .activityLegend i[data-exam-passed='true'],
 .heatmapWeek span[data-exam-passed='true'] {

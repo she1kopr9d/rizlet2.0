@@ -1,5 +1,12 @@
 import { get_auth_client } from '../services/_token_service'
-import type { CreateDeckInput, Deck, Details, Language, Tag } from '../services/decks/types'
+import type {
+    CreateDeckInput,
+    Deck,
+    DeckUndo,
+    Details,
+    Language,
+    Tag,
+} from '../services/decks/types'
 
 export async function catalog(signal?: AbortSignal) {
     return (await get_auth_client()).get<{ languages: Language[]; tags: Tag[] }>('/decks/catalog', {
@@ -63,4 +70,9 @@ export async function loadWords(
     signal?: AbortSignal,
 ) {
     return (await get_auth_client()).getPage<WordRow>('/decks/words', params, signal)
+}
+
+export async function undo(id: number, command: DeckUndo) {
+    const client = await get_auth_client()
+    return client.post<void>(`/decks/${id}/undo`, command)
 }

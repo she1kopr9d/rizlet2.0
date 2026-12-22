@@ -1,18 +1,30 @@
-use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Utc};
-use sqlx::{FromRow, MySqlPool};
+use crate::utils::streaks::{Activity, ActivityEvent, calculate};
+use chrono::Utc;
+use sqlx::{MySqlConnection, MySqlPool};
 
-#[derive(FromRow)]
-struct StreakEvent {
-    happened_at: NaiveDateTime,
-    kind: i64,
-}
-
-#[derive(Debug, Clone, Copy)]
-struct StreakState {
-    current: u32,
-    maximum: u32,
-    skips_left: u32,
-    last_lesson_date: Option<NaiveDate>,
+// lesson_completions хранит только первое прохождение. Для старых данных
+// учитываем его, если в этот день нет завершённой сессии того же урока.
+pub async fn activity(db: &mut MySqlConnection, user_id: u64) -> sqlx::Result<Activity> {
+    let events = sqlx::query_as::<_, ActivityEvent>(
+        "SELECT finished_at AS happened_at, passed AS exam_passed, session_id
+         FROM study_sessions
+         WHERE user_id=? AND finished_at IS NOT NULL
+           AND (lesson_id IS NOT NULL OR exam_module_id IS NOT NULL)
+         UNION ALL
+         SELECT c.completed_at, NULL, 0
+         FROM lesson_completions c
+         WHERE c.user_id=? AND NOT EXISTS (
+             SELECT 1 FROM study_sessions s
+             WHERE s.user_id=c.user_id AND s.lesson_id=c.lesson_id
+               AND DATE(s.finished_at)=DATE(c.completed_at)
+         )
+         ORDER BY happened_at, session_id",
+    )
+    .bind(user_id)
+    .bind(user_id)
+    .fetch_all(db)
+    .await?;
+    Ok(calculate(events, Utc::now().date_naive()))
 }
 
 pub async fn recalculate_all(pool: &MySqlPool) -> sqlx::Result<u64> {
@@ -26,21 +38,12 @@ pub async fn recalculate_all(pool: &MySqlPool) -> sqlx::Result<u64> {
 }
 
 pub async fn recalculate_user(pool: &MySqlPool, user_id: u64) -> sqlx::Result<()> {
-    let events: Vec<StreakEvent> = sqlx::query_as(
-        "SELECT completed_at AS happened_at, CAST(1 AS SIGNED) AS kind
-         FROM lesson_completions WHERE user_id=?
-         UNION ALL
-         SELECT finished_at AS happened_at, CAST(2 AS SIGNED) AS kind
-         FROM study_sessions
-         WHERE user_id=? AND exam_module_id IS NOT NULL AND finished_at IS NOT NULL AND passed=0
-         ORDER BY happened_at, kind",
-    )
-    .bind(user_id)
-    .bind(user_id)
-    .fetch_all(pool)
-    .await?;
-
-    let state = calculate(&events, Utc::now().date_naive());
+    let mut tx = pool.begin().await?;
+    sqlx::query("SELECT user_id FROM user_stats WHERE user_id=? FOR UPDATE")
+        .bind(user_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    let state = activity(&mut tx, user_id).await?;
     sqlx::query(
         "UPDATE user_stats
          SET day_streak=?, max_day_streak=?, skips_left=?, last_activity_date=?
@@ -51,66 +54,7 @@ pub async fn recalculate_user(pool: &MySqlPool, user_id: u64) -> sqlx::Result<()
     .bind(state.skips_left)
     .bind(state.last_lesson_date)
     .bind(user_id)
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
-    Ok(())
-}
-
-fn calculate(events: &[StreakEvent], today: NaiveDate) -> StreakState {
-    let Some(first_day) = events.first().map(|event| event.happened_at.date()) else {
-        return StreakState {
-            current: 0,
-            maximum: 0,
-            skips_left: 3,
-            last_lesson_date: None,
-        };
-    };
-
-    let mut state = StreakState {
-        current: 0,
-        maximum: 0,
-        skips_left: 3,
-        last_lesson_date: None,
-    };
-    let mut index = 0;
-    let mut day = first_day;
-    let mut previous_month = day.month();
-    while day <= today {
-        if day.month() != previous_month {
-            state.skips_left = 3;
-            previous_month = day.month();
-        }
-
-        if let Some(last_lesson) = state.last_lesson_date {
-            if day.signed_duration_since(last_lesson).num_days() >= 2 {
-                if state.skips_left > 0 {
-                    state.skips_left -= 1;
-                } else {
-                    state.current = 0;
-                }
-            }
-        }
-
-        while let Some(event) = events.get(index) {
-            if event.happened_at.date() != day {
-                break;
-            }
-            match event.kind {
-                1 if state.last_lesson_date != Some(day) => {
-                    state.current = state.current.saturating_add(1);
-                    state.last_lesson_date = Some(day);
-                    state.maximum = state.maximum.max(state.current);
-                }
-                2 => state.current = 0,
-                _ => {}
-            }
-            index += 1;
-        }
-
-        let Some(next) = day.checked_add_signed(Duration::days(1)) else {
-            break;
-        };
-        day = next;
-    }
-    state
+    tx.commit().await
 }

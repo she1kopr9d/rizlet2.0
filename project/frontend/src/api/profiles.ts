@@ -28,6 +28,9 @@ export interface ActivityDay {
     passed_exams: number
 }
 export interface ActivitySummary {
+    day_streak: number
+    skips_left: number
+    monthly_skips: number
     days: ActivityDay[]
     max_day_streak: number
 }
