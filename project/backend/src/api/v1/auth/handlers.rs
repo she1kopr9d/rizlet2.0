@@ -9,7 +9,7 @@ use serde::Deserialize;
 use super::dto::*;
 use crate::api::error::ApiError;
 use crate::api::extractors::CurrentUser;
-use crate::repositories::rbac_repo;
+
 use crate::services::auth as auth_service;
 use crate::services::rbac;
 use crate::state::AppState;
@@ -147,7 +147,7 @@ pub async fn revoke_session(
 
 pub async fn me(State(state): State<AppState>, user: CurrentUser) -> ApiResult<MeResponse> {
     let db_user = auth_service::me(&state, user.id).await?;
-    let roles = rbac_repo::load_user_role_names(&state.db, user.id).await?;
+    let roles = rbac::role_names(&state, user.id).await?;
     let permissions = rbac::load_permissions_cached(&state, user.id).await?;
 
     Ok(ApiResponse::ok(MeResponse {

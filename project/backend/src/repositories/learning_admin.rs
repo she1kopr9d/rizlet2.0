@@ -1,6 +1,6 @@
 use crate::{
-    api::dto::administration::{SettingsInput, StatsInput},
     common::pagination::Pagination,
+    models::inputs::{SettingsInput, StatsInput},
     models::learning::{Answer, LearnerDetails, LearningSettings, ModuleDetails, UserStats},
 };
 use sqlx::MySqlPool;

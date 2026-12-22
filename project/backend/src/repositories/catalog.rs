@@ -1,7 +1,7 @@
 use crate::{
-    api::dto::administration::{CardInput, DeckInput, TagInput},
     common::pagination::{Page, Pagination},
     models::content::{Catalog, Deck, DeckDetails},
+    models::inputs::{CardInput, DeckInput, TagInput},
 };
 use sqlx::MySqlPool;
 

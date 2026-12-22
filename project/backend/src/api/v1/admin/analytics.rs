@@ -3,14 +3,12 @@ use serde::Deserialize;
 
 use crate::{
     api::{
-        error::ApiError,
         extractors::Requires,
         response::{ApiResponse, ApiResult, PaginatedResult},
     },
     common::pagination::Pagination,
     rbac::permissions::AnalyticsView,
-    repositories::analytics as repository,
-    services::error::ServiceError,
+    services::analytics,
     state::AppState,
 };
 
@@ -19,22 +17,13 @@ pub struct PeriodQuery {
     days: Option<u32>,
 }
 
-fn period_days(query: &PeriodQuery) -> Result<u32, ApiError> {
-    let days = query.days.unwrap_or(30);
-    if matches!(days, 7 | 30 | 90) {
-        Ok(days)
-    } else {
-        Err(ServiceError::Validation("Период должен быть 7, 30 или 90 дней".into()).into())
-    }
-}
-
 pub async fn overview(
     State(state): State<AppState>,
     _: Requires<AnalyticsView>,
     Query(query): Query<PeriodQuery>,
-) -> ApiResult<repository::Overview> {
+) -> ApiResult<analytics::Overview> {
     Ok(ApiResponse::ok(
-        repository::overview(&state.db, period_days(&query)?).await?,
+        analytics::overview(&state, query.days).await?,
     ))
 }
 
@@ -43,21 +32,19 @@ pub async fn users(
     _: Requires<AnalyticsView>,
     Query(query): Query<PeriodQuery>,
     pagination: Pagination,
-) -> PaginatedResult<repository::UserSummary> {
-    Ok(
-        repository::users(&state.db, period_days(&query)?, pagination)
-            .await?
-            .into(),
-    )
+) -> PaginatedResult<analytics::UserSummary> {
+    Ok(analytics::users(&state, query.days, pagination)
+        .await?
+        .into())
 }
 
 pub async fn research(
     State(state): State<AppState>,
     _: Requires<AnalyticsView>,
     Query(query): Query<PeriodQuery>,
-) -> ApiResult<repository::ResearchSummary> {
+) -> ApiResult<analytics::ResearchSummary> {
     Ok(ApiResponse::ok(
-        repository::research(&state.db, period_days(&query)?).await?,
+        analytics::research(&state, query.days).await?,
     ))
 }
 
@@ -66,9 +53,8 @@ pub async fn user(
     _: Requires<AnalyticsView>,
     Path(id): Path<u64>,
     Query(query): Query<PeriodQuery>,
-) -> ApiResult<repository::UserDetail> {
-    repository::user(&state.db, id, period_days(&query)?)
-        .await?
-        .map(ApiResponse::ok)
-        .ok_or_else(|| ServiceError::NotFound.into())
+) -> ApiResult<analytics::UserDetail> {
+    Ok(ApiResponse::ok(
+        analytics::user(&state, id, query.days).await?,
+    ))
 }

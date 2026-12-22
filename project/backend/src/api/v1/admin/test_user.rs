@@ -10,7 +10,7 @@ use crate::{
 use super::dto::{TestUserCode, TestUserCredentials, TestUserStatus};
 
 pub async fn status(State(state): State<AppState>, _: Requires<AdminPanel>) -> impl IntoResponse {
-    let response = match test_user::status(&state.db).await {
+    let response = match test_user::status(&state).await {
         Ok((active, deck_count, module_count, due_review_count)) => {
             Ok(ApiResponse::ok(TestUserStatus {
                 active,

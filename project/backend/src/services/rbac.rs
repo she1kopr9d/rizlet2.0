@@ -257,3 +257,7 @@ pub async fn unassign_user_role(
     invalidate_user_cache(state, user_id).await;
     Ok(())
 }
+
+pub async fn role_names(state: &AppState, id: u64) -> Result<Vec<String>, ServiceError> {
+    Ok(rbac_repo::load_user_role_names(&state.db, id).await?)
+}

@@ -1,6 +1,6 @@
-use crate::cache::Cache;
 use crate::configs::app::AppConfig;
 use crate::email::Mailer;
+use crate::utils::cache::Cache;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use std::sync::Arc;

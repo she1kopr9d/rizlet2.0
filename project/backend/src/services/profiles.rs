@@ -93,3 +93,28 @@ mod tests {
         }
     }
 }
+
+pub use crate::models::user::ActivityDay;
+
+pub async fn public_activity(
+    state: &AppState,
+    username: &str,
+) -> Result<Vec<ActivityDay>, ServiceError> {
+    Ok(user_repo::public_activity_days(&state.db, username).await?)
+}
+
+pub async fn my_activity(
+    state: &AppState,
+    id: u64,
+) -> Result<(Vec<ActivityDay>, u32), ServiceError> {
+    Ok(tokio::try_join!(
+        user_repo::activity_days(&state.db, id),
+        user_repo::max_day_streak(&state.db, id)
+    )?)
+}
+
+pub async fn avatar(state: &AppState, asset: u64) -> Result<(String, Vec<u8>), ServiceError> {
+    user_repo::avatar(&state.db, asset)
+        .await?
+        .ok_or(ServiceError::NotFound)
+}

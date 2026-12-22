@@ -7,5 +7,6 @@ pub mod rbac_repo;
 pub mod refresh_token_repo;
 pub mod review;
 pub mod streaks;
+pub mod test_user;
 pub mod user_decks;
 pub mod user_repo;

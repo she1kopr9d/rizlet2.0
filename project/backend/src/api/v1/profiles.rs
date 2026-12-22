@@ -5,8 +5,7 @@ use crate::{
         extractors::CurrentUser,
         response::{ApiResponse, ApiResult},
     },
-    repositories::user_repo,
-    services::{error::ServiceError, profiles},
+    services::profiles,
     state::AppState,
 };
 use axum::{
@@ -30,9 +29,9 @@ pub fn routes() -> Router<AppState> {
 async fn public_activity(
     State(state): State<AppState>,
     Path(username): Path<String>,
-) -> ApiResult<Vec<user_repo::ActivityDay>> {
+) -> ApiResult<Vec<profiles::ActivityDay>> {
     Ok(ApiResponse::ok(
-        user_repo::public_activity_days(&state.db, &username).await?,
+        profiles::public_activity(&state, &username).await?,
     ))
 }
 
@@ -40,15 +39,16 @@ async fn my_activity(
     State(state): State<AppState>,
     user: CurrentUser,
 ) -> ApiResult<MyActivityResponse> {
+    let (days, max_day_streak) = profiles::my_activity(&state, user.id).await?;
     Ok(ApiResponse::ok(MyActivityResponse {
-        days: user_repo::activity_days(&state.db, user.id).await?,
-        max_day_streak: user_repo::max_day_streak(&state.db, user.id).await?,
+        days,
+        max_day_streak,
     }))
 }
 
 #[derive(serde::Serialize)]
 pub struct MyActivityResponse {
-    days: Vec<user_repo::ActivityDay>,
+    days: Vec<profiles::ActivityDay>,
     max_day_streak: u32,
 }
 
@@ -78,9 +78,7 @@ async fn avatar(
     State(state): State<AppState>,
     Path(asset): Path<u64>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let (mime, bytes) = user_repo::avatar(&state.db, asset)
-        .await?
-        .ok_or(ServiceError::NotFound)?;
+    let (mime, bytes) = profiles::avatar(&state, asset).await?;
     Ok((
         [
             (header::CONTENT_TYPE, mime.as_str()),

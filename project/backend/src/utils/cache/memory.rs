@@ -39,7 +39,9 @@ impl Cache for InMemoryCache {
 
         if entry.expires_at <= Instant::now() {
             drop(entry);
-            self.data.remove(key);
+            // A writer may replace the value after the read lock is released.
+            self.data
+                .remove_if(key, |_, current| current.expires_at <= Instant::now());
             return Ok(None);
         }
 

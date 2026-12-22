@@ -1,5 +1,4 @@
 mod api;
-mod cache;
 mod common;
 mod configs;
 mod email;
@@ -8,6 +7,7 @@ mod rbac;
 mod repositories;
 mod services;
 mod state;
+mod utils;
 
 use axum::{
     Router,
@@ -18,7 +18,6 @@ use std::sync::Arc;
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 
-use cache::{Cache, InMemoryCache};
 use configs::app::AppConfig;
 use configs::database::DatabaseConfig;
 use configs::email::EmailConfig;
@@ -27,6 +26,7 @@ use sqlx::mysql::MySqlPoolOptions;
 use state::{AppState, BuildInfo};
 use tracing::info;
 use tracing_subscriber::{EnvFilter, fmt};
+use utils::cache::{Cache, InMemoryCache};
 
 fn init_config() -> Result<AppConfig, Box<dyn std::error::Error + Send + Sync>> {
     if let Err(e) = dotenvy::dotenv() {

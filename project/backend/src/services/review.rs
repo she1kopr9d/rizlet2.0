@@ -1,13 +1,13 @@
 use crate::{
     models::learning::{ReviewAnswerOutcome, ReviewQueueItem},
     repositories::review,
-    services::{
-        error::ServiceError,
-        learning::answers_match,
+    services::error::ServiceError,
+    state::AppState,
+    utils::{
+        exercises::answers_match,
         math_model::{LearningModel, UserLearningSettings},
         review_adapter::ReviewProgressAdapter,
     },
-    state::AppState,
 };
 use chrono::Utc;
 use rust_decimal::prelude::ToPrimitive;

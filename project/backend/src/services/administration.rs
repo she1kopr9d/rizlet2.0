@@ -1,6 +1,7 @@
+use crate::state::AppState;
 use crate::{
-    api::dto::administration::{CardInput, DeckInput, SettingsInput, StatsInput, TagInput},
     common::pagination::{Page, Pagination},
+    models::inputs::{CardInput, DeckInput, SettingsInput, StatsInput, TagInput},
     models::{
         content::{Catalog, Deck, DeckDetails},
         learning::{Answer, LearnerDetails, LearningSettings, ModuleDetails, UserStats},
@@ -9,7 +10,6 @@ use crate::{
     services::error::ServiceError,
 };
 use rust_decimal::Decimal;
-use sqlx::MySqlPool;
 
 fn translate(err: sqlx::Error) -> ServiceError {
     match err {
@@ -23,6 +23,7 @@ fn translate(err: sqlx::Error) -> ServiceError {
         e => e.into(),
     }
 }
+
 fn validate(message: &str) -> ServiceError {
     ServiceError::Validation(message.into())
 }
@@ -34,6 +35,7 @@ fn text(value: String, max: usize) -> Result<String, ServiceError> {
     }
     Ok(value.into())
 }
+
 fn language(value: &str) -> Result<String, ServiceError> {
     let value = value.trim();
     if value.len() != 2 || !value.bytes().all(|c| c.is_ascii_alphabetic()) {
@@ -41,58 +43,77 @@ fn language(value: &str) -> Result<String, ServiceError> {
     }
     Ok(value.to_ascii_lowercase())
 }
+
 fn slug(value: &str) -> Result<String, ServiceError> {
-    Ok(crate::services::decks::canonical_tag(value)?.0)
+    Ok(crate::utils::decks::canonical_tag(value)?.0)
 }
-pub async fn catalog(db: &MySqlPool) -> Result<Catalog, ServiceError> {
-    Ok(catalog::catalog(db).await?)
+
+pub async fn catalog(state: &AppState) -> Result<Catalog, ServiceError> {
+    Ok(catalog::catalog(&state.db).await?)
 }
-pub async fn save_tag(db: &MySqlPool, mut input: TagInput) -> Result<(), ServiceError> {
+
+pub async fn save_tag(state: &AppState, mut input: TagInput) -> Result<(), ServiceError> {
     input.slug = slug(&input.slug)?;
     input.name = text(input.name, 100)?;
-    catalog::save_tag(db, input).await.map_err(translate)
+    catalog::save_tag(&state.db, input).await.map_err(translate)
 }
-pub async fn decks(db: &MySqlPool, page: Pagination) -> Result<Page<Deck>, ServiceError> {
-    Ok(catalog::decks(db, page).await?)
+
+pub async fn decks(state: &AppState, page: Pagination) -> Result<Page<Deck>, ServiceError> {
+    Ok(catalog::decks(&state.db, page).await?)
 }
-pub async fn deck(db: &MySqlPool, id: u64, page: Pagination) -> Result<DeckDetails, ServiceError> {
-    catalog::deck(db, id, page)
+
+pub async fn deck(
+    state: &AppState,
+    id: u64,
+    page: Pagination,
+) -> Result<DeckDetails, ServiceError> {
+    catalog::deck(&state.db, id, page)
         .await?
         .ok_or(ServiceError::NotFound)
 }
-pub async fn create_deck(db: &MySqlPool, mut input: DeckInput) -> Result<u64, ServiceError> {
+
+pub async fn create_deck(state: &AppState, mut input: DeckInput) -> Result<u64, ServiceError> {
     input.source_code = language(&input.source_code)?;
     input.target_code = language(&input.target_code)?;
     input.title = text(input.title, 255)?;
-    catalog::create_deck(db, input).await.map_err(translate)
-}
-pub async fn delete_deck(db: &MySqlPool, id: u64) -> Result<(), ServiceError> {
-    user_decks::delete_deck_as_admin(db, id)
+    catalog::create_deck(&state.db, input)
         .await
         .map_err(translate)
 }
+
+pub async fn delete_deck(state: &AppState, id: u64) -> Result<(), ServiceError> {
+    user_decks::delete_deck_as_admin(&state.db, id)
+        .await
+        .map_err(translate)
+}
+
 pub async fn append_card(
-    db: &MySqlPool,
+    state: &AppState,
     id: u64,
     actor: u64,
     mut input: CardInput,
 ) -> Result<(), ServiceError> {
     input.term = text(input.term, 2000)?;
     input.translation = text(input.translation, 2000)?;
-    catalog::append_card(db, id, actor, input)
+    catalog::append_card(&state.db, id, actor, input)
         .await
         .map_err(translate)
 }
-pub async fn attach_tag(db: &MySqlPool, id: u64, value: String) -> Result<(), ServiceError> {
-    catalog::attach_tag(db, id, &slug(&value)?)
+
+pub async fn attach_tag(state: &AppState, id: u64, value: String) -> Result<(), ServiceError> {
+    catalog::attach_tag(&state.db, id, &slug(&value)?)
         .await
         .map_err(translate)
 }
-pub async fn learner(db: &MySqlPool, id: u64) -> Result<LearnerDetails, ServiceError> {
-    learning_admin::learner(db, id).await.map_err(translate)
+
+pub async fn learner(state: &AppState, id: u64) -> Result<LearnerDetails, ServiceError> {
+    learning_admin::learner(&state.db, id)
+        .await
+        .map_err(translate)
 }
+
 pub async fn save_stats(
-    db: &MySqlPool,
+    state: &AppState,
     id: u64,
     input: StatsInput,
 ) -> Result<UserStats, ServiceError> {
@@ -110,12 +131,13 @@ pub async fn save_stats(
     {
         return Err(validate("Дата активности не может быть в будущем"));
     }
-    learning_admin::save_stats(db, id, input)
+    learning_admin::save_stats(&state.db, id, input)
         .await
         .map_err(translate)
 }
+
 pub async fn save_settings(
-    db: &MySqlPool,
+    state: &AppState,
     id: u64,
     input: SettingsInput,
 ) -> Result<LearningSettings, ServiceError> {
@@ -132,19 +154,23 @@ pub async fn save_settings(
             "Проверьте время, коэффициент, число встреч (3–12) и порог (0–1)",
         ));
     }
-    learning_admin::save_settings(db, id, input)
+    learning_admin::save_settings(&state.db, id, input)
         .await
         .map_err(translate)
 }
-pub async fn module(db: &MySqlPool, id: u64) -> Result<ModuleDetails, ServiceError> {
-    learning_admin::module(db, id).await.map_err(translate)
+
+pub async fn module(state: &AppState, id: u64) -> Result<ModuleDetails, ServiceError> {
+    learning_admin::module(&state.db, id)
+        .await
+        .map_err(translate)
 }
+
 pub async fn answers(
-    db: &MySqlPool,
+    state: &AppState,
     id: u64,
     page: Pagination,
 ) -> Result<Vec<Answer>, ServiceError> {
-    learning_admin::answers(db, id, page)
+    learning_admin::answers(&state.db, id, page)
         .await
         .map_err(translate)
 }

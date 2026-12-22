@@ -1,5 +1,6 @@
+use crate::models::user::ActivityDay;
 use crate::models::user::User;
-use chrono::{NaiveDate, Utc};
+use chrono::Utc;
 use sqlx::MySqlPool;
 
 pub async fn find_by_username(pool: &MySqlPool, username: &str) -> sqlx::Result<Option<User>> {
@@ -28,13 +29,6 @@ pub async fn find_public_profile(
         .fetch_optional(pool)
         .await?;
     Ok(profile)
-}
-
-#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize)]
-pub struct ActivityDay {
-    pub date: NaiveDate,
-    pub sessions: i64,
-    pub passed_exams: i64,
 }
 
 pub async fn max_day_streak(pool: &MySqlPool, user_id: u64) -> sqlx::Result<u32> {

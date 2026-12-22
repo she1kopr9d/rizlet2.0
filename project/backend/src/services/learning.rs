@@ -1,14 +1,12 @@
 use crate::{
     models::learning::{
-        ExerciseType, LearnerLesson, LearnerModule, LearningHistory, LessonAnswer, LessonPreview,
-        LessonResult, NewModule, VerificationStrategy,
+        LearnerLesson, LearnerModule, LearningHistory, LessonAnswer, LessonPreview, LessonResult,
+        NewModule,
     },
     repositories::learning,
-    services::{
-        error::ServiceError,
-        math_model::{LearningModel, UserLearningSettings},
-    },
+    services::error::ServiceError,
     state::AppState,
+    utils::math_model::{LearningModel, UserLearningSettings},
 };
 
 #[derive(Debug)]
@@ -202,6 +200,26 @@ pub async fn start_exam(
         .map_err(map_exam_db)
 }
 
+fn validate_answer(
+    response_text: &str,
+    choice_id: Option<u64>,
+    elapsed_sec: f64,
+) -> Result<(), ServiceError> {
+    if !elapsed_sec.is_finite() || elapsed_sec < 0.0 || elapsed_sec > 86_400.0 {
+        return Err(ServiceError::Validation(
+            "Время ответа должно быть от 0 до 24 часов".into(),
+        ));
+    }
+    if choice_id.is_none()
+        && (response_text.trim().is_empty() || response_text.chars().count() > 2_000)
+    {
+        return Err(ServiceError::Validation(
+            "Введите ответ длиной от 1 до 2000 символов".into(),
+        ));
+    }
+    Ok(())
+}
+
 pub async fn answer_exam(
     state: &AppState,
     user_id: u64,
@@ -210,16 +228,7 @@ pub async fn answer_exam(
     response_text: String,
     elapsed_sec: f64,
 ) -> Result<crate::models::learning::ExamAnswerOutcome, ServiceError> {
-    if response_text.trim().is_empty() || response_text.chars().count() > 2_000 {
-        return Err(ServiceError::Validation(
-            "Введите ответ длиной от 1 до 2000 символов".into(),
-        ));
-    }
-    if !elapsed_sec.is_finite() || elapsed_sec < 0.0 || elapsed_sec > 86_400.0 {
-        return Err(ServiceError::Validation(
-            "Время ответа должно быть от 0 до 24 часов".into(),
-        ));
-    }
+    validate_answer(&response_text, None, elapsed_sec)?;
     let outcome = crate::repositories::exams::answer(
         &state.db,
         user_id,
@@ -266,22 +275,11 @@ pub async fn submit_lesson_answer(
     user_id: u64,
     lesson_id: u64,
     position: u32,
-    mut response_text: String,
+    response_text: String,
     choice_id: Option<u64>,
     elapsed_sec: f64,
 ) -> Result<AnswerEvaluation, ServiceError> {
-    if !elapsed_sec.is_finite() || elapsed_sec < 0.0 || elapsed_sec > 86_400.0 {
-        return Err(ServiceError::Validation(
-            "Время ответа должно быть от 0 до 24 часов".into(),
-        ));
-    }
-    if choice_id.is_none()
-        && (response_text.trim().is_empty() || response_text.chars().count() > 2_000)
-    {
-        return Err(ServiceError::Validation(
-            "Введите ответ длиной от 1 до 2000 символов".into(),
-        ));
-    }
+    validate_answer(&response_text, choice_id, elapsed_sec)?;
     let context = match learning::answer_context(&state.db, user_id, lesson_id, position).await {
         Ok(context) => context,
         Err(error) => {
@@ -293,39 +291,19 @@ pub async fn submit_lesson_answer(
         .exercise_type
         .correct_answer(&context.term, &context.translation)
         .to_owned();
-    if matches!(context.verification, VerificationStrategy::ChoiceId) {
-        if !context
-            .choices
-            .iter()
-            .any(|choice| Some(choice.id) == choice_id)
-        {
-            return Err(ServiceError::Validation(
-                "Выберите один из предложенных вариантов".into(),
-            ));
-        }
-        response_text = context
-            .choices
-            .iter()
-            .find(|choice| Some(choice.id) == choice_id)
-            .expect("choice was validated above")
-            .text
-            .clone();
-    } else if choice_id.is_some() {
-        return Err(ServiceError::Validation(
-            "Для этого задания введите ответ текстом".into(),
-        ));
-    }
-    let weight = match context.exercise_type {
-        ExerciseType::ChooseTerm | ExerciseType::ChooseTranslation => 0.75,
-        ExerciseType::ListenTerm | ExerciseType::ListenTranslation => 1.25,
-        _ => 1.0,
-    };
-    let is_correct = match context.verification {
-        VerificationStrategy::ChoiceId => choice_id == Some(context.correct_choice_id),
-        VerificationStrategy::NormalizedText => {
-            answers_match(&response_text, &correct_answer, true)
-        }
-    };
+    let checked = context
+        .verification
+        .check(
+            response_text,
+            choice_id,
+            &context.choices,
+            context.correct_choice_id,
+            &correct_answer,
+        )
+        .map_err(|message| ServiceError::Validation(message.into()))?;
+    let response_text = checked.text;
+    let is_correct = checked.is_correct;
+    let weight = context.exercise_type.weight();
     let model = LearningModel::from_settings(UserLearningSettings {
         avg_time_sec: context.avg_time_sec,
         time_factor: context.time_factor,
@@ -369,68 +347,6 @@ pub async fn submit_lesson_answer(
         weight_used: weight,
         progress_state,
     })
-}
-
-fn normalize_answer(value: &str) -> String {
-    value
-        .chars()
-        .flat_map(char::to_lowercase)
-        .filter(|character| character.is_alphanumeric())
-        .collect()
-}
-
-pub(crate) fn answers_match(response: &str, correct: &str, allow_small_typo: bool) -> bool {
-    if !allow_small_typo {
-        return response == correct;
-    }
-    let response = normalize_answer(response);
-    let correct = normalize_answer(correct);
-    if correct.is_empty() || response.is_empty() {
-        return false;
-    }
-    if response == correct {
-        return true;
-    }
-    let left: Vec<char> = response.chars().collect();
-    let right: Vec<char> = correct.chars().collect();
-    let longest = left.len().max(right.len());
-    let limit = if longest >= 12 {
-        2
-    } else if longest >= 4 {
-        1
-    } else {
-        0
-    };
-    if limit == 0 || left.len().abs_diff(right.len()) > limit {
-        return false;
-    }
-    let mut previous: Vec<usize> = (0..=right.len()).collect();
-    for (left_index, left_character) in left.iter().enumerate() {
-        let mut current = vec![left_index + 1; right.len() + 1];
-        for (right_index, right_character) in right.iter().enumerate() {
-            current[right_index + 1] = (previous[right_index + 1] + 1)
-                .min(current[right_index] + 1)
-                .min(previous[right_index] + usize::from(left_character != right_character));
-        }
-        if current.iter().min().copied().unwrap_or(limit + 1) > limit {
-            return false;
-        }
-        previous = current;
-    }
-    previous[right.len()] <= limit
-}
-
-#[cfg(test)]
-mod answer_tests {
-    use super::answers_match;
-
-    #[test]
-    fn text_strategy_normalizes_case_and_punctuation_with_small_typo_support() {
-        assert!(answers_match("Mela!", "mela", true));
-        assert!(answers_match("mel", "mela", true));
-        assert!(!answers_match("pera", "mela", true));
-        assert!(!answers_match("mela", "pera", false));
-    }
 }
 
 pub async fn complete_lesson(

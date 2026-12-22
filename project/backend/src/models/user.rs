@@ -44,3 +44,10 @@ pub struct PublicDeck {
     pub card_count: i64,
     pub tags: String,
 }
+
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize)]
+pub struct ActivityDay {
+    pub date: chrono::NaiveDate,
+    pub sessions: i64,
+    pub passed_exams: i64,
+}

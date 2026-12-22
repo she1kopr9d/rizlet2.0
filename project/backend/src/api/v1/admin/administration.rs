@@ -14,7 +14,7 @@ use axum::{
     Json, Router,
     extract::{Path, State},
     http::StatusCode,
-    routing::{delete, get, post, put},
+    routing::{get, post, put},
 };
 
 pub fn routes() -> Router<AppState> {
@@ -63,7 +63,7 @@ async fn answer_diagnostics(
 }
 
 async fn catalog(State(state): State<AppState>, _: Requires<AdminPanel>) -> ApiResult<Catalog> {
-    Ok(ApiResponse::ok(service::catalog(&state.db).await?.into()))
+    Ok(ApiResponse::ok(service::catalog(&state).await?.into()))
 }
 
 async fn tag(
@@ -72,7 +72,7 @@ async fn tag(
     _: Requires<ContentManage>,
     Json(input): Json<TagInput>,
 ) -> Result<StatusCode, ApiError> {
-    service::save_tag(&state.db, input).await?;
+    service::save_tag(&state, input).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -81,10 +81,7 @@ async fn decks(
     _: Requires<AdminPanel>,
     page: Pagination,
 ) -> PaginatedResult<DeckDto> {
-    Ok(service::decks(&state.db, page)
-        .await?
-        .map(Into::into)
-        .into())
+    Ok(service::decks(&state, page).await?.map(Into::into).into())
 }
 
 async fn deck(
@@ -94,7 +91,7 @@ async fn deck(
     page: Pagination,
 ) -> ApiResult<DeckDetails> {
     Ok(ApiResponse::ok(
-        service::deck(&state.db, id, page).await?.into(),
+        service::deck(&state, id, page).await?.into(),
     ))
 }
 
@@ -104,7 +101,7 @@ async fn delete_deck(
     _: Requires<ContentManage>,
     Path(id): Path<u64>,
 ) -> Result<StatusCode, ApiError> {
-    service::delete_deck(&state.db, id).await?;
+    service::delete_deck(&state, id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -116,7 +113,7 @@ async fn create_deck(
 ) -> Result<(StatusCode, ApiResponse<u64>), ApiError> {
     Ok((
         StatusCode::CREATED,
-        ApiResponse::ok(service::create_deck(&state.db, input).await?),
+        ApiResponse::ok(service::create_deck(&state, input).await?),
     ))
 }
 
@@ -127,7 +124,7 @@ async fn card(
     Path(id): Path<u64>,
     Json(input): Json<CardInput>,
 ) -> Result<StatusCode, ApiError> {
-    service::append_card(&state.db, id, actor.user_id, input).await?;
+    service::append_card(&state, id, actor.user_id, input).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -137,7 +134,7 @@ async fn deck_tag(
     _: Requires<ContentManage>,
     Path((id, slug)): Path<(u64, String)>,
 ) -> Result<StatusCode, ApiError> {
-    service::attach_tag(&state.db, id, slug).await?;
+    service::attach_tag(&state, id, slug).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -147,9 +144,7 @@ async fn learner(
     _: Requires<UsersRead>,
     Path(id): Path<u64>,
 ) -> ApiResult<LearnerDetails> {
-    Ok(ApiResponse::ok(
-        service::learner(&state.db, id).await?.into(),
-    ))
+    Ok(ApiResponse::ok(service::learner(&state, id).await?.into()))
 }
 
 async fn stats(
@@ -161,7 +156,7 @@ async fn stats(
     Json(input): Json<StatsInput>,
 ) -> ApiResult<UserStatsDto> {
     Ok(ApiResponse::ok(
-        service::save_stats(&state.db, id, input).await?.into(),
+        service::save_stats(&state, id, input).await?.into(),
     ))
 }
 
@@ -174,7 +169,7 @@ async fn settings(
     Json(input): Json<SettingsInput>,
 ) -> ApiResult<LearningSettingsDto> {
     Ok(ApiResponse::ok(
-        service::save_settings(&state.db, id, input).await?.into(),
+        service::save_settings(&state, id, input).await?.into(),
     ))
 }
 
@@ -184,9 +179,7 @@ async fn module(
     _: Requires<UsersRead>,
     Path(id): Path<u64>,
 ) -> ApiResult<ModuleDetails> {
-    Ok(ApiResponse::ok(
-        service::module(&state.db, id).await?.into(),
-    ))
+    Ok(ApiResponse::ok(service::module(&state, id).await?.into()))
 }
 
 async fn answers(
@@ -197,7 +190,7 @@ async fn answers(
     page: Pagination,
 ) -> ApiResult<Vec<AnswerDto>> {
     Ok(ApiResponse::ok(
-        service::answers(&state.db, id, page)
+        service::answers(&state, id, page)
             .await?
             .into_iter()
             .map(Into::into)

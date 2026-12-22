@@ -1,9 +1,11 @@
 use crate::models::learning::{
-    ExerciseFactory, ExerciseType, LearnerChoice, LearnerLesson, LearnerLessonSummary,
-    LearnerModule, LearnerModuleLesson, LearnerTask, LearningHistory, LearningHistoryAnswer,
-    LearningHistorySession, LessonAnswer, LessonAnswerHistory, LessonPreview, LessonPreviewWord,
-    LessonResult, NewModule, VerificationStrategy,
+    ExerciseType, LearnerChoice, LearnerLesson, LearnerLessonSummary, LearnerModule,
+    LearnerModuleLesson, LearningHistory, LearningHistoryAnswer, LearningHistorySession,
+    LessonAnswer, LessonAnswerHistory, LessonPreview, LessonPreviewWord, LessonResult, NewModule,
+    VerificationStrategy,
 };
+use crate::utils::exercises::{ExerciseFactory, choices_for};
+use crate::utils::study_state::StudyState;
 use rust_decimal::{Decimal, prelude::ToPrimitive};
 use sqlx::{MySql, Transaction};
 
@@ -114,7 +116,7 @@ pub async fn answer_context(
         .ok_or_else(|| sqlx::Error::Decode(std::io::Error::other("Invalid time_factor").into()))?;
     let definition =
         ExerciseFactory::create(position, &source_code, &target_code, legacy_exercises);
-    let mut exercise_type = definition.exercise_type;
+    let exercise_type = definition.exercise_type;
     let (choice_pool, correct_choice_id) = match exercise_type {
         ExerciseType::ChooseTerm => {
             let pool: Vec<(u64, String)> = sqlx::query_as(
@@ -147,15 +149,13 @@ pub async fn answer_context(
     let choices = choice_pool
         .map(|pool| choices_for(&pool, correct_choice_id))
         .unwrap_or_default();
-    if choices.len() < 4 {
-        exercise_type = exercise_type.write_fallback();
-    }
+    let definition = definition.with_available_choices(choices.len());
     Ok(AnswerContext {
         block_id,
         correct_choice_id,
         choices,
-        verification: ExerciseFactory::for_type(exercise_type).verification,
-        exercise_type,
+        verification: definition.verification,
+        exercise_type: definition.exercise_type,
         legacy_exercises,
         term,
         translation,
@@ -262,37 +262,37 @@ pub async fn record_lesson_answer(
             .bind(weight_used)
             .execute(&mut *tx)
             .await?;
-    sqlx::query(
-        "UPDATE block_progress bp
-        JOIN lessons current_lesson ON current_lesson.lesson_id=?
-        SET bp.state=CASE
-            WHEN NOT EXISTS(
+    let (stored, last_meeting): (String, bool) = sqlx::query_as(
+        "SELECT CAST(bp.state AS CHAR CHARACTER SET utf8mb4),
+            NOT EXISTS (
                 SELECT 1 FROM lesson_tasks future_task
                 JOIN lessons future_lesson USING(lesson_id)
                 WHERE future_lesson.module_id=current_lesson.module_id
                     AND future_lesson.position>current_lesson.position
                     AND future_task.block_id=bp.block_id
-            ) THEN 'READY'
-            WHEN bp.state='NEW' THEN 'LEARNING'
-            ELSE bp.state
-        END
-        WHERE bp.user_id=? AND bp.block_id=? AND bp.state IN ('NEW','LEARNING','READY')",
+            )
+        FROM block_progress bp
+        JOIN lessons current_lesson ON current_lesson.lesson_id=?
+        WHERE bp.user_id=? AND bp.block_id=? FOR UPDATE",
     )
     .bind(lesson_id)
     .bind(user_id)
     .bind(block_id)
-    .execute(&mut *tx)
-    .await?;
-    let progress_state: String = sqlx::query_scalar(
-        "SELECT CAST(state AS CHAR CHARACTER SET utf8mb4)
-            FROM block_progress WHERE user_id=? AND block_id=?",
-    )
-    .bind(user_id)
-    .bind(block_id)
     .fetch_one(&mut *tx)
     .await?;
+    let current = StudyState::from_storage(&stored)
+        .ok_or_else(|| sqlx::Error::Protocol(format!("Unknown progress state: {stored}")))?;
+    let next = current.after_lesson(last_meeting);
+    if next != current {
+        sqlx::query("UPDATE block_progress SET state=? WHERE user_id=? AND block_id=?")
+            .bind(next.as_str())
+            .bind(user_id)
+            .bind(block_id)
+            .execute(&mut *tx)
+            .await?;
+    }
     tx.commit().await?;
-    Ok(Some(progress_state))
+    Ok(Some(next.as_str().to_owned()))
 }
 
 pub async fn learner_module(
@@ -511,33 +511,14 @@ pub async fn learner_lesson(
     {
         let definition =
             ExerciseFactory::create(position, &term_code, &translation_code, legacy_exercises);
-        let mut exercise_type = definition.exercise_type;
+        let exercise_type = definition.exercise_type;
         let options = match exercise_type {
             ExerciseType::ChooseTranslation => choices_for(&target_pool, block_id),
             ExerciseType::ChooseTerm => choices_for(&source_pool, source_block_id),
             _ => Vec::new(),
         };
-        if options.len() < 4 {
-            exercise_type = exercise_type.write_fallback();
-        }
-        let (prompt, options, audio_text) = match exercise_type {
-            ExerciseType::WriteTranslation => (term.clone(), Vec::new(), None),
-            ExerciseType::WriteTerm => (translation.clone(), Vec::new(), None),
-            ExerciseType::ChooseTranslation => (term.clone(), options, None),
-            ExerciseType::ChooseTerm => (translation.clone(), options, None),
-            ExerciseType::ListenTranslation => {
-                (String::new(), Vec::new(), Some(translation.clone()))
-            }
-            ExerciseType::ListenTerm => (String::new(), Vec::new(), Some(term)),
-        };
-        tasks.push(LearnerTask {
-            position,
-            block_id,
-            exercise_type: exercise_type.as_str().into(),
-            prompt,
-            audio_text,
-            choices: options,
-        });
+        let definition = definition.with_available_choices(options.len());
+        tasks.push(definition.task(position, block_id, term, translation, options));
     }
     let answered_positions = sqlx::query_scalar::<_, u32>(
         "SELECT sequence_no FROM answers WHERE session_id=(
@@ -700,13 +681,16 @@ pub async fn module_history(
                      quality,
                      weight_used,
                  }| {
-                    let mode = ExerciseType::for_position(
+                    let mode = ExerciseFactory::create(
                         sequence_no,
                         &source_code,
                         &target_code,
                         legacy_exercises,
                     );
-                    let expected = mode.correct_answer(&term, &translation).to_owned();
+                    let expected = mode
+                        .exercise_type
+                        .correct_answer(&term, &translation)
+                        .to_owned();
                     LearningHistoryAnswer {
                         sequence_no,
                         response_text,
@@ -733,70 +717,6 @@ pub async fn module_history(
         sessions: result,
         exam_attempts: crate::repositories::exams::history(db, user_id, module_id).await?,
     })
-}
-
-fn choices_for(pool: &[(u64, String)], correct_id: u64) -> Vec<LearnerChoice> {
-    let Some((_, correct)) = pool.iter().find(|(id, _)| *id == correct_id) else {
-        return Vec::new();
-    };
-    let mut choices = vec![LearnerChoice {
-        id: correct_id,
-        text: correct.clone(),
-    }];
-    if pool.is_empty() {
-        return choices;
-    }
-    let start = correct_id as usize % pool.len();
-    for offset in 0..pool.len() {
-        let (candidate_id, candidate) = &pool[(start + offset) % pool.len()];
-        if !candidate.eq_ignore_ascii_case(correct)
-            && !choices
-                .iter()
-                .any(|choice| choice.text.eq_ignore_ascii_case(candidate))
-        {
-            choices.push(LearnerChoice {
-                id: *candidate_id,
-                text: candidate.clone(),
-            });
-            if choices.len() == 4 {
-                break;
-            }
-        }
-    }
-    let correct_index = correct_id as usize % choices.len();
-    choices.rotate_right(correct_index);
-    choices
-}
-
-#[cfg(test)]
-mod choice_tests {
-    use super::choices_for;
-
-    #[test]
-    fn choices_keep_ids_and_remove_duplicate_text() {
-        let pool = vec![
-            (10, "mela".to_owned()),
-            (11, "pera".to_owned()),
-            (12, "MELA".to_owned()),
-            (13, "uva".to_owned()),
-            (14, "limone".to_owned()),
-        ];
-        let choices = choices_for(&pool, 10);
-        assert_eq!(choices.len(), 4);
-        assert!(choices.iter().any(|choice| choice.id == 10));
-        assert_eq!(
-            choices
-                .iter()
-                .filter(|choice| choice.text.eq_ignore_ascii_case("mela"))
-                .count(),
-            1
-        );
-        assert!(
-            choices
-                .iter()
-                .all(|choice| pool.iter().any(|(id, _)| *id == choice.id))
-        );
-    }
 }
 
 pub async fn complete_lesson(

@@ -214,11 +214,11 @@ async fn mysql_pagination() {
 #[ignore = "requires RIZLET_TEST_DATABASE_URL pointing to an isolated MySQL 8 database"]
 async fn mysql_admin_users() {
     use crate::{
-        cache::InMemoryCache,
         configs::{app::AppConfig, database::DatabaseConfig, email::EmailConfig, jwt::JwtConfig},
         email::Mailer,
         services::jwt,
         state::AppState,
+        utils::cache::InMemoryCache,
     };
     use std::sync::Arc;
     let url = std::env::var("RIZLET_TEST_DATABASE_URL").unwrap();

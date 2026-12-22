@@ -1,6 +1,7 @@
+use crate::utils::study_state::StudyState;
 use crate::{
-    repositories::review::LockedReview,
-    services::{error::ServiceError, math_model::ReviewSchedule},
+    common::error::ServiceError, repositories::review::LockedReview,
+    utils::math_model::ReviewSchedule,
 };
 use chrono::NaiveDate;
 use rust_decimal::{Decimal, prelude::ToPrimitive};
@@ -39,7 +40,12 @@ impl ReviewProgressAdapter {
         let ease_factor = Decimal::from_f64_retain(schedule.ease_factor)
             .ok_or_else(|| ServiceError::Internal("Не удалось сохранить ease_factor".into()))?;
         Ok(ReviewProgressUpdate {
-            state: if schedule.mature { "MATURE" } else { "FREE" },
+            state: if schedule.mature {
+                StudyState::Mature
+            } else {
+                StudyState::Free
+            }
+            .as_str(),
             ease_factor,
             cycle_count: schedule.cycle_count,
             interval_days: schedule.interval_days,

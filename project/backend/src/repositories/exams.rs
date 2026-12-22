@@ -1,9 +1,10 @@
+use crate::utils::study_state::StudyState;
 use crate::{
     models::learning::{
         ExamAnswerDetail, ExamAnswerOutcome, ExamAttempt, ExamAttemptHistory, ExamFinished,
         ExamState, ExamTask,
     },
-    services::math_model::{LearningModel, UserLearningSettings},
+    utils::math_model::{LearningModel, UserLearningSettings},
 };
 use chrono::NaiveDate;
 use rust_decimal::{Decimal, prelude::ToPrimitive};
@@ -327,8 +328,7 @@ pub async fn answer(
         pass_threshold: threshold.to_f64().unwrap_or_default(),
     };
     let model = LearningModel::from_settings(context).map_err(invalid_data)?;
-    let correct =
-        crate::services::learning::answers_match(response_text, &task.correct_answer, true);
+    let correct = crate::utils::exercises::answers_match(response_text, &task.correct_answer, true);
     let quality = model
         .answer_quality(correct, elapsed_sec, 1.0)
         .map_err(invalid_data)?;
@@ -369,56 +369,17 @@ pub async fn answer(
         .execute(&mut *tx)
         .await?;
         let block_ids = tasks.iter().map(|task| task.block_id).collect::<Vec<_>>();
-        if exam_result.passed {
-            let today: NaiveDate = sqlx::query_scalar("SELECT CURDATE()")
-                .fetch_one(&mut *tx)
-                .await?;
-            let initial_review = model.initial_review(today).map_err(invalid_data)?;
-            for block_id in &block_ids {
-                sqlx::query(
-                    "UPDATE block_progress SET state='FREE',ease_factor=?,cycle_count=?,
-                        interval_days=?,due_date=?
-                    WHERE user_id=? AND block_id=? AND state='READY'",
-                )
-                .bind(initial_review.ease_factor)
-                .bind(initial_review.cycle_count)
-                .bind(initial_review.interval_days)
-                .bind(initial_review.due_date)
-                .bind(user_id)
-                .bind(block_id)
-                .execute(&mut *tx)
-                .await?;
-            }
-        } else {
-            for block_id in &block_ids {
-                sqlx::query(
-                    "UPDATE block_progress SET state='LEARNING'
-                    WHERE user_id=? AND block_id=? AND state='READY'",
-                )
-                .bind(user_id)
-                .bind(block_id)
-                .execute(&mut *tx)
-                .await?;
-            }
-            sqlx::query(
-                "DELETE FROM lesson_completions WHERE user_id=? AND lesson_id IN (
-                    SELECT lesson_id FROM lessons WHERE module_id=?
-                )",
-            )
-            .bind(user_id)
-            .bind(module_id)
-            .execute(&mut *tx)
-            .await?;
+        let event = ExamFinishedEvent {
+            user_id,
+            module_id,
+            passed: exam_result.passed,
+            model: &model,
+            block_ids: &block_ids,
+        };
+        // Both observers participate in the transaction that closes the exam.
+        for observer in EXAM_OBSERVERS {
+            observer.on_finished(&mut tx, &event).await?;
         }
-        ExamFinishedObserver::observe(
-            &mut tx,
-            ExamFinishedEvent {
-                user_id,
-                session_id,
-                passed: exam_result.passed,
-            },
-        )
-        .await?;
         Some(load_result(&mut *tx, user_id, module_id, session_id).await?)
     } else {
         None
@@ -564,20 +525,89 @@ async fn load_result(
     })
 }
 
-struct ExamFinishedEvent {
+struct ExamFinishedEvent<'a> {
     user_id: u64,
-    session_id: u64,
+    module_id: u64,
     passed: bool,
+    model: &'a LearningModel,
+    block_ids: &'a [u64],
 }
 
-struct ExamFinishedObserver;
-
-impl ExamFinishedObserver {
-    async fn observe(
+#[async_trait::async_trait]
+trait ExamObserver: Sync {
+    async fn on_finished(
+        &self,
         tx: &mut Transaction<'_, MySql>,
-        event: ExamFinishedEvent,
+        event: &ExamFinishedEvent<'_>,
+    ) -> sqlx::Result<()>;
+}
+struct UpdateProgress;
+struct UpdateExamStreak;
+const EXAM_OBSERVERS: &[&dyn ExamObserver] = &[&UpdateProgress, &UpdateExamStreak];
+
+#[async_trait::async_trait]
+impl ExamObserver for UpdateProgress {
+    async fn on_finished(
+        &self,
+        tx: &mut Transaction<'_, MySql>,
+        event: &ExamFinishedEvent<'_>,
     ) -> sqlx::Result<()> {
-        let _event_id = event.session_id;
+        let user_id = event.user_id;
+        let next = StudyState::Ready.after_exam(event.passed).as_str();
+        if event.passed {
+            let today: NaiveDate = sqlx::query_scalar("SELECT CURDATE()")
+                .fetch_one(&mut **tx)
+                .await?;
+            let initial_review = event.model.initial_review(today).map_err(invalid_data)?;
+            for block_id in event.block_ids {
+                sqlx::query(
+                    "UPDATE block_progress SET state=?,ease_factor=?,cycle_count=?,
+                        interval_days=?,due_date=?
+                    WHERE user_id=? AND block_id=? AND state='READY'",
+                )
+                .bind(next)
+                .bind(initial_review.ease_factor)
+                .bind(initial_review.cycle_count)
+                .bind(initial_review.interval_days)
+                .bind(initial_review.due_date)
+                .bind(user_id)
+                .bind(block_id)
+                .execute(&mut **tx)
+                .await?;
+            }
+        } else {
+            for block_id in event.block_ids {
+                sqlx::query(
+                    "UPDATE block_progress SET state=?
+                    WHERE user_id=? AND block_id=? AND state='READY'",
+                )
+                .bind(next)
+                .bind(user_id)
+                .bind(block_id)
+                .execute(&mut **tx)
+                .await?;
+            }
+            sqlx::query(
+                "DELETE FROM lesson_completions WHERE user_id=? AND lesson_id IN (
+                    SELECT lesson_id FROM lessons WHERE module_id=?
+                )",
+            )
+            .bind(user_id)
+            .bind(event.module_id)
+            .execute(&mut **tx)
+            .await?;
+        }
+        Ok(())
+    }
+}
+
+#[async_trait::async_trait]
+impl ExamObserver for UpdateExamStreak {
+    async fn on_finished(
+        &self,
+        tx: &mut Transaction<'_, MySql>,
+        event: &ExamFinishedEvent<'_>,
+    ) -> sqlx::Result<()> {
         sqlx::query(
             "UPDATE user_stats
             SET max_exam_streak=GREATEST(max_exam_streak,IF(?,exam_streak+1,exam_streak)),

@@ -71,6 +71,7 @@ impl std::fmt::Display for ModelError {
         }
     }
 }
+
 impl std::error::Error for ModelError {}
 
 #[derive(Debug, Clone, Copy)]
@@ -367,6 +368,7 @@ pub struct ExamResult {
     pub score: f64,
     pub passed: bool,
 }
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ModuleReflection {
     pub lesson_mean: f64,
@@ -374,6 +376,7 @@ pub struct ModuleReflection {
     pub rho: f64,
     pub next_iterations: u8,
 }
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ReviewSchedule {
     pub ease_factor: f64,
@@ -381,32 +384,6 @@ pub struct ReviewSchedule {
     pub interval_days: u32,
     pub due_date: NaiveDate,
     pub mature: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum StudyState {
-    New,
-    Learning,
-    Ready,
-    Free,
-    Mature,
-}
-impl StudyState {
-    pub fn after_lesson(self, last_meeting: bool) -> Self {
-        match self {
-            Self::New if last_meeting => Self::Ready,
-            Self::New => Self::Learning,
-            Self::Learning if last_meeting => Self::Ready,
-            other => other,
-        }
-    }
-    pub fn after_exam(self, passed: bool) -> Self {
-        match (self, passed) {
-            (Self::Ready, true) => Self::Free,
-            (Self::Ready, false) => Self::Learning,
-            (state, _) => state,
-        }
-    }
 }
 
 fn validate_qualities(qualities: &[f64]) -> Result<(), ModelError> {

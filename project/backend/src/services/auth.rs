@@ -26,9 +26,11 @@ struct PendingRegistration {
 fn pending_reg_key(token: &str) -> String {
     format!("pending_reg:{token}")
 }
+
 fn pending_email_key(email: &str) -> String {
     format!("pending_email:{email}")
 }
+
 fn pending_username_key(username: &str) -> String {
     format!("pending_username:{username}")
 }
@@ -535,4 +537,17 @@ pub async fn me(state: &AppState, user_id: u64) -> Result<User, ServiceError> {
     user_repo::find_by_id(&state.db, user_id)
         .await?
         .ok_or(ServiceError::NotFound)
+}
+
+pub async fn authenticate_session(
+    state: &AppState,
+    token: &str,
+) -> Result<(u64, u64), ServiceError> {
+    let claims = jwt::decode_access(token, &state.config.jwt.secret)?;
+    let id: u64 = claims.sub.parse().map_err(|_| ServiceError::Unauthorized)?;
+    let session_id = claims.sid.ok_or(ServiceError::Unauthorized)?;
+    if !refresh_token_repo::is_active(&state.db, id, session_id).await? {
+        return Err(ServiceError::Unauthorized);
+    }
+    Ok((id, session_id))
 }

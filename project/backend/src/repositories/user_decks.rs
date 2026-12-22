@@ -1,7 +1,7 @@
 use crate::{
-    api::dto::administration::{CatalogFilter, UserDeckInput},
     common::pagination::{Page, Pagination},
     models::content::{DeckBlockCopy, UserDeckDetails, UserDeckSummary},
+    models::inputs::{CatalogFilter, UserDeckInput},
 };
 use sqlx::{MySql, MySqlPool, Transaction};
 
