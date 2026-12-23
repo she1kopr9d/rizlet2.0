@@ -3,7 +3,7 @@ import { usePagination } from '../hooks/usePagination'
 import type { PageLoader } from '../api/contracts'
 import { useResource } from '../hooks/useResource'
 import { deckDirection } from '../lib/deck-languages'
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { BookOpen, CalendarDays, Camera, Flame, Layers } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Alert, Avatar, Button, Loader, Skeleton } from '../components/ui'
@@ -268,6 +268,14 @@ function ActivityHeatmap({
 }) {
     const now = new Date()
     const today = new Date(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+    const todayTime = today.getTime()
+    const scrollRef = useRef<HTMLDivElement>(null)
+
+    useLayoutEffect(() => {
+        const scroller = scrollRef.current
+        if (scroller) scroller.scrollLeft = scroller.scrollWidth - scroller.clientWidth
+    }, [todayTime])
+
     const byDate = new Map(
         days.map((day) => [day.date, { sessions: day.sessions, passedExams: day.passed_exams }]),
     )
@@ -340,14 +348,14 @@ function ActivityHeatmap({
                     </p>
                 </div>
             )}
-            <div className={s.heatmapScroll}>
-                <div className={s.calendarTrack}>
-                    <div className={s.weekdayLabels} aria-hidden="true">
-                        <span className={s.weekdaySpacer} />
-                        {['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((day) => (
-                            <span key={day}>{day}</span>
-                        ))}
-                    </div>
+            <div className={s.calendarTrack}>
+                <div className={s.weekdayLabels} aria-hidden="true">
+                    <span className={s.weekdaySpacer} />
+                    {['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((day) => (
+                        <span key={day}>{day}</span>
+                    ))}
+                </div>
+                <div className={s.heatmapScroll} ref={scrollRef}>
                     <div className={s.monthsTrack}>
                         {months.map((month) => (
                             <section
@@ -371,12 +379,14 @@ function ActivityHeatmap({
                                                             aria-hidden="true"
                                                         />
                                                     )
+                                                const isToday = cell.date.getTime() === todayTime
                                                 return (
                                                     <span
                                                         key={cell.date.toISOString()}
+                                                        aria-current={isToday ? 'date' : undefined}
                                                         data-active={cell.count > 0}
                                                         data-exam-passed={cell.passedExams > 0}
-                                                        title={`${cell.date.toLocaleDateString('ru-RU')}: ${cell.count} занятий${cell.passedExams ? ` · успешно сдано экзаменов: ${cell.passedExams}` : ''}`}
+                                                        title={`${isToday ? 'Сегодня, ' : ''}${cell.date.toLocaleDateString('ru-RU')}: ${cell.count} занятий${cell.passedExams ? ` · успешно сдано экзаменов: ${cell.passedExams}` : ''}`}
                                                         aria-label={`${cell.count} занятий${cell.passedExams ? `, успешно сдано экзаменов: ${cell.passedExams}` : ''}`}
                                                     />
                                                 )
