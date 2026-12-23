@@ -75,13 +75,15 @@ export function parseDeckImport(text: string, fileName = ''): ImportedDeck {
         .map((line) => line.trim())
         .filter(Boolean)
     const first = lines.find((line) => !/^\s*#/.test(line)) ?? ''
+    // В строке «like — любить; нравится» точка с запятой относится к переводу.
+    const firstSeparator = first
+        .match(/"(?:""|[^"])*"|[;,—–:|]|\s{2,}/g)
+        ?.find((part) => !part.startsWith('"'))
     const delimiter = first.includes('\t')
         ? '\t'
-        : first.includes(';')
-          ? ';'
-          : first.includes(',')
-            ? ','
-            : ''
+        : firstSeparator === ';' || firstSeparator === ','
+          ? firstSeparator
+          : ''
     const cards: ImportedCard[] = []
     for (const [index, raw] of lines.entries()) {
         if (raw.startsWith('#')) continue
@@ -102,7 +104,10 @@ export function parseDeckImport(text: string, fileName = ''): ImportedDeck {
             throw new Error(
                 `Строка ${index + 1}: нужны термин и перевод, разделённые табуляцией, запятой, точкой с запятой или тире.`,
             )
-        cards.push({ term: cells[0], translation: cells.slice(1).join(delimiter || ' ') })
+        cards.push({
+            term: cells[0],
+            translation: cells.slice(1).join(delimiter === ';' ? '; ' : delimiter || ' '),
+        })
     }
     return {
         cards: validate(cards),

@@ -190,11 +190,17 @@ pub(crate) fn answers_match(response: &str, correct: &str, allow_small_typo: boo
         return ExactText.matches(response, correct);
     }
     let response = normalize_answer(response);
-    let correct = normalize_answer(correct);
-    if correct.is_empty() || response.is_empty() {
+    if response.is_empty() {
         return false;
     }
-    TypoTolerance(ExactText).matches(&response, &correct)
+
+    // Разделяем только эталон до удаления пунктуации. Полный ответ тоже допустим.
+    let matcher = TypoTolerance(ExactText);
+    let matches = |value: &str| {
+        let expected = normalize_answer(value);
+        !expected.is_empty() && matcher.matches(&response, &expected)
+    };
+    matches(correct) || (correct.contains(';') && correct.split(';').any(matches))
 }
 
 trait TextMatcher {
@@ -247,6 +253,29 @@ impl<M: TextMatcher> TextMatcher for TypoTolerance<M> {
 #[cfg(test)]
 mod answer_tests {
     use super::answers_match;
+
+    #[test]
+    fn accepts_individual_translations_and_the_complete_answer() {
+        let translations = "любить; нравится";
+        for answer in ["любить", "Нравится!", translations, "любить;нравится"]
+        {
+            assert!(answers_match(answer, translations, true), "{answer}");
+        }
+        assert!(answers_match("нравится", "любить;нравится", true));
+        assert!(answers_match(
+            "быть по душе",
+            "любить; быть по душе; нравиться",
+            true
+        ));
+        assert!(!answers_match("ненавидеть", translations, true));
+        assert!(!answers_match(
+            "любить; ошибочный ответ",
+            translations,
+            true
+        ));
+        assert!(!answers_match("; ", "любить; ; нравится", true));
+        assert!(!answers_match("любить", translations, false));
+    }
 
     #[test]
     fn text_strategy_normalizes_case_and_punctuation_with_small_typo_support() {
